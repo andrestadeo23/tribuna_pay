@@ -1,8 +1,8 @@
 import type { CatalogResponse, OfflinePassRecord, OrderDTO } from '../types/api';
 
-const CATALOG_CACHE_KEY = 'codigol_catalog_cache_v3';
-const CATALOG_ETAG_KEY = 'codigol_catalog_etag_v3';
-const PASSES_STORAGE_KEY = 'codigol_offline_passes_v1';
+const CATALOG_CACHE_KEY = 'tribunapay_catalog_cache_v3';
+const CATALOG_ETAG_KEY = 'tribunapay_catalog_etag_v3';
+const PASSES_STORAGE_KEY = 'tribunapay_offline_passes_v1';
 
 export function loadCachedCatalog(): {
   catalog: CatalogResponse | null;

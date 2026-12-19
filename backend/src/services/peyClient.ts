@@ -67,7 +67,7 @@ function sanitizeCodiConcept(raw: string): string {
     .replace(/[^A-Za-z0-9 #\-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return (cleaned || 'Compra CoDi Gol').slice(0, 40);
+  return (cleaned || 'Compra TribunaPay').slice(0, 40);
 }
 
 /**
@@ -450,11 +450,11 @@ export class PeyClient {
 
     const codiQrObject = {
       TYP: 20,
-      v: { DEV: 'CODIGOL-STADIUM/PEY' },
+      v: { DEV: 'TRIBUNAPAY-VENUE/PEY' },
       ic: {
         IDC: peyChargeId,
         SER: folioCodi,
-        ENC: 'CODI-GOL',
+        ENC: 'TRIBUNAPAY',
         AMO: Number(input.amount.toFixed(2)),
         CON: sanitizeCodiConcept(input.concept),
         REF: folioCodi,

@@ -64,7 +64,7 @@ test('validateSecurityConfig rechaza configuraciones inseguras en producción y 
     port: 3000,
     nodeEnv: 'production',
     isProduction: true,
-    databaseUrl: 'postgresql://u:p@db:5432/codigol',
+    databaseUrl: 'postgresql://u:p@db:5432/tribunapay',
     redisUrl: 'redis://redis:6379',
     qrSigningSecret: 'dev_short_secret',
     authTokenSecret: 'dev_short_auth',
@@ -95,7 +95,7 @@ test('validateSecurityConfig rechaza configuraciones inseguras en producción y 
     peyApiKey: 'pey_live_8f7a6d5c4b3a291807f6e5d4c3b2a190',
     peyApiBaseUrl: 'https://api.pey.mx/v1',
     peyMockMode: false,
-    corsOrigin: 'https://app.codigol.mx',
+    corsOrigin: 'https://app.tribunapay.mx',
   };
 
   const goodResult = validateSecurityConfig(hardenedProd);

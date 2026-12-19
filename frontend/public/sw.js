@@ -1,6 +1,6 @@
-// CoDi Gol Service Worker — Resiliencia offline para estadio (App Shell + Cache-First Catálogo)
-const SHELL_CACHE = 'codigol-shell-v1';
-const DATA_CACHE = 'codigol-data-v1';
+// TribunaPay Service Worker — Resiliencia offline para recintos deportivos (App Shell + Cache-First Catálogo)
+const SHELL_CACHE = 'tribunapay-shell-v1';
+const DATA_CACHE = 'tribunapay-data-v1';
 const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {

@@ -1,7 +1,7 @@
 {
-  "name": "CoDi Gol — Clubes y Estadios",
-  "short_name": "CoDi Gol",
-  "description": "Plataforma marca blanca para clubes y estadios: entradas, alimentos, bebidas y souvenirs oficiales con CoDi vía Pey.",
+  "name": "TribunaPay — Eventos Deportivos",
+  "short_name": "TribunaPay",
+  "description": "Plataforma marca blanca para eventos y recintos deportivos: entradas, alimentos, bebidas y souvenirs oficiales con CoDi vía Pey.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0b1320",

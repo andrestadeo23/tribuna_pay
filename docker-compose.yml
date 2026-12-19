@@ -1,32 +1,32 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: codigol-postgres
+    container_name: tribunapay-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: codigol
+      POSTGRES_DB: tribunapay
     ports:
       - "5433:5432"
     volumes:
-      - codigol_pgdata:/var/lib/postgresql/data
+      - tribunapay_pgdata:/var/lib/postgresql/data
       - ./backend/db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d codigol"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d tribunapay"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   redis:
     image: redis:7-alpine
-    container_name: codigol-redis
+    container_name: tribunapay-redis
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "6379:6379"
     volumes:
-      - codigol_redisdata:/data
+      - tribunapay_redisdata:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -34,5 +34,5 @@ services:
       retries: 10
 
 volumes:
-  codigol_pgdata:
-  codigol_redisdata:
+  tribunapay_pgdata:
+  tribunapay_redisdata:

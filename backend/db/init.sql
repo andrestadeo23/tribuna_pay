@@ -1,4 +1,4 @@
--- CoDi Gol — Modelo de Datos Base (PostgreSQL)
+-- TribunaPay — Modelo de Datos Base (PostgreSQL)
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 CREATE TABLE IF NOT EXISTS clubs (

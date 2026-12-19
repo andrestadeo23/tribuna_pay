@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { env } from '../config/env.js';
 import type { OrderType, RedemptionTokenPayload } from '../types/domain.js';
 
-const TOKEN_PREFIX = 'CG1';
+const TOKEN_PREFIX = 'TP1';
 
 export interface SignPassInput {
   orderId: string;
@@ -24,7 +24,7 @@ function signData(data: string, secret: string): string {
 
 /**
  * Firma un token compacto de redención QR (HMAC-SHA256) apto para almacenamiento offline en el dispositivo.
- * Formato: `CG1.<payload_base64url>.<signature_base64url>`
+ * Formato: `TP1.<payload_base64url>.<signature_base64url>`
  */
 export function signRedemptionToken(
   input: SignPassInput,

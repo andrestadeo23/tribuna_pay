@@ -248,7 +248,7 @@ async function main(): Promise<void> {
       codiQrId: opts.chargeId,
       transactionId: `txn_${crypto.randomBytes(6).toString('hex')}`,
       amount: opts.amount,
-      concept: 'Prueba Webhook CoDi Gol',
+      concept: 'Prueba Webhook TribunaPay',
       numRef: '1234567',
       datePaid: nowSec,
     });

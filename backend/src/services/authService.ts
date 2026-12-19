@@ -38,7 +38,7 @@ export interface AuthCredentialsConfig {
   authTokenTtlSeconds: number;
 }
 
-const AUTH_TOKEN_PREFIX = 'CGA1';
+const AUTH_TOKEN_PREFIX = 'TPA1';
 
 function sha256Buffer(value: string): Buffer {
   return crypto.createHash('sha256').update(value, 'utf8').digest();

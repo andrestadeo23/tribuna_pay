@@ -37,8 +37,8 @@ export interface EnvConfig {
   webhookMaxSkewSeconds: number;
 }
 
-const DEFAULT_QR_SECRET = 'dev_codigol_hmac_256_secret_change_in_production';
-const DEFAULT_AUTH_TOKEN_SECRET = 'dev_codigol_auth_hmac_256_secret_change_in_prod';
+const DEFAULT_QR_SECRET = 'dev_tribunapay_hmac_256_secret_change_in_production';
+const DEFAULT_AUTH_TOKEN_SECRET = 'dev_tribunapay_auth_hmac_256_secret_change_in_prod';
 const DEFAULT_ADMIN_PASSCODE = 'admin-codi-2026';
 const DEFAULT_STAFF_PASSCODE = 'staff-codi-2026';
 const DEFAULT_PEY_WEBHOOK_SECRET = 'dev_pey_webhook_secret_key';
@@ -65,7 +65,7 @@ export const env: EnvConfig = {
 
   databaseUrl:
     process.env.DATABASE_URL ??
-    'postgresql://postgres:postgres@localhost:5432/codigol',
+    'postgresql://postgres:postgres@localhost:5432/tribunapay',
   redisUrl: process.env.REDIS_URL ?? 'redis://localhost:6379',
 
   qrSigningSecret: process.env.QR_SIGNING_SECRET ?? DEFAULT_QR_SECRET,

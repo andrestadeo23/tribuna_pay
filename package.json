@@ -1,8 +1,8 @@
 {
-  "name": "codi-gol-monorepo",
+  "name": "tribuna-pay-monorepo",
   "version": "1.0.0",
   "private": true,
-  "description": "CoDi Gol — Boletos Digitales y Pedidos Express en Estadio con CoDi vía Pey",
+  "description": "TribunaPay — Boletos Digitales, Alimentos y Merchandising para Eventos Deportivos con CoDi vía Pey",
   "workspaces": [
     "backend",
     "frontend"

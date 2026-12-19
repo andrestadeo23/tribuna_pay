@@ -123,7 +123,7 @@ export function createApp() {
     const status = dbOk && redisOk ? 'ok' : 'degraded';
     res.status(status === 'ok' ? 200 : 503).json({
       status,
-      service: 'codi-gol-backend',
+      service: 'tribuna-pay-backend',
       environment: env.nodeEnv,
       peyMode: peyClient.isMockMode() ? 'mock' : 'live',
       dependencies: {
@@ -147,7 +147,7 @@ export function createApp() {
   app.use((_req, res) => {
     res.status(404).json({
       error: 'NOT_FOUND',
-      message: 'Ruta no encontrada en CoDi Gol API.',
+      message: 'Ruta no encontrada en TribunaPay API.',
     });
   });
 

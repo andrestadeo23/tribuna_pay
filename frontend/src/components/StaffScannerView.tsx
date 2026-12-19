@@ -110,7 +110,7 @@ export function StaffScannerView({
 
       <form className="scanner-form" onSubmit={handleRedeem}>
         <label className="field">
-          <span>Token QR firmado (CG1....)</span>
+          <span>Token QR firmado (TP1....)</span>
           <textarea
             rows={4}
             value={token}

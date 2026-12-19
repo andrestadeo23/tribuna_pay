@@ -1,4 +1,4 @@
-# ⚽ CoDi Gol — Plataforma Marca Blanca para Clubes y Estadios con CoDi vía Pey
+# 🏟️ TribunaPay — Plataforma Marca Blanca para Eventos y Recintos Deportivos con CoDi vía Pey
 
 > **Tagline:** Compra boletos, pide alimentos y bebidas desde tu asiento y adquiere souvenirs oficiales del club pagando al instante con CoDi vía Pey (0% comisión), con persistencia en PostgreSQL, pases QR offline y control atómico de inventario y accesos.
 
@@ -10,8 +10,8 @@
 - **3 Canales de Venta Unificados:** **Entradas** (`TICKET`), **Alimentos y Bebidas** (`FOOD_DRINK`) y **Souvenirs Oficiales** (`SOUVENIR`) sobre el mismo motor transaccional (`PENDING_PAYMENT` → `PAID` → `REDEEMED` | `EXPIRED` | `FAILED`).
 - **Idempotencia en 4 Capas:** `Idempotency-Key` en cliente, lock atómico en Redis, tabla `payment_events` con `UNIQUE(provider_event_id)` (Standard Webhooks de Pey) y redención atómica de un solo uso en PostgreSQL.
 - **Control Real de Inventario:** Validación previa al checkout (`409 INSUFFICIENT_STOCK`), descuento atómico dentro de la transacción de pago aprobado (`FOR UPDATE`, sin doble descuento ante webhooks duplicados) y reabastecimiento rápido desde el Panel Admin.
-- **Autenticación y Roles (RBAC):** Tokens firmados HMAC-SHA256 (`CGA1...`) con roles `ADMIN` (Panel del Club, branding, catálogo, inventario y tablero de ventas) y `STAFF` (Escáner Operativo de puertas/barra/tienda), manteniendo la Tienda del Aficionado 100% pública.
-- **Resiliencia Offline en Estadio:** Catálogo Cache-First (`Redis` + `ETag 304` + `localStorage`) y pases QR firmados (`CG1...`) guardados localmente en el dispositivo del aficionado.
+- **Autenticación y Roles (RBAC):** Tokens firmados HMAC-SHA256 (`TPA1...`) con roles `ADMIN` (Panel del Club, branding, catálogo, inventario y tablero de ventas) y `STAFF` (Escáner Operativo de puertas/barra/tienda), manteniendo la Tienda del Aficionado 100% pública.
+- **Resiliencia Offline en Estadio:** Catálogo Cache-First (`Redis` + `ETag 304` + `localStorage`) y pases QR firmados (`TP1...`) guardados localmente en el dispositivo del aficionado.
 
 ---
 

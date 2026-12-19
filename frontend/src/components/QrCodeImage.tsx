@@ -41,7 +41,7 @@ export function QrCodeImage({ value, size = 220, label }: QrCodeImageProps) {
     <div className="qr-wrapper">
       <img
         src={dataUrl}
-        alt={label ?? 'Código QR CoDi Gol'}
+        alt={label ?? 'Código QR TribunaPay'}
         width={size}
         height={size}
         className="qr-image"

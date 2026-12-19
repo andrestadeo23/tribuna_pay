@@ -1,4 +1,4 @@
-# Multi-stage Dockerfile para desplegar @codi-gol/backend desde la raíz del monorepo
+# Multi-stage Dockerfile para desplegar @tribuna-pay/backend desde la raíz del monorepo
 FROM node:22-alpine AS builder
 WORKDIR /app
 

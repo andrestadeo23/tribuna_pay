@@ -1,6 +1,6 @@
 import type { AuthSession } from '../types/api';
 
-const AUTH_SESSION_STORAGE_KEY = 'codigol:auth:session:v1';
+const AUTH_SESSION_STORAGE_KEY = 'tribunapay:auth:session:v1';
 
 export function loadAuthSession(): AuthSession | null {
   try {

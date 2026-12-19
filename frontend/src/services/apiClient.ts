@@ -59,7 +59,7 @@ async function parseErrorResponse(res: Response): Promise<never> {
     (code === 'TOKEN_EXPIRED' || code === 'INVALID_TOKEN' || code === 'AUTH_REQUIRED')
   ) {
     clearAuthSession();
-    window.dispatchEvent(new CustomEvent('codigol:auth-expired'));
+    window.dispatchEvent(new CustomEvent('tribunapay:auth-expired'));
   }
   throw new ApiClientError(
     code,

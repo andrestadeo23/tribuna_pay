@@ -1,6 +1,6 @@
 # 🚀 Guía de Despliegue Económico — Opción A (Railway + Vercel)
 
-Esta guía despliega **CoDi Gol** en producción con HTTPS real (requerido por los webhooks de **Pey**):
+Esta guía despliega **TribunaPay** en producción con HTTPS real (requerido por los webhooks de **Pey**):
 
 - **Frontend (PWA React + Vite):** **Vercel** (\$0 USD/mes)
 - **Backend (Node/Express) + PostgreSQL + Redis:** **Railway** (~\$5 USD/mes plan Hobby)
@@ -27,7 +27,7 @@ node -e "console.log('QR_SIGNING_SECRET=' + require('crypto').randomBytes(32).to
 
 ## Paso 3 — Desplegar Backend + PostgreSQL + Redis en Railway
 
-1. Entra a [railway.com](https://railway.com) → **New Project** → **Deploy from GitHub Repo** → selecciona `codi-gol`.
+1. Entra a [railway.com](https://railway.com) → **New Project** → **Deploy from GitHub Repo** → selecciona `tribuna_pay`.
    - Railway detectará automáticamente [`railway.json`](railway.json) y construirá [`backend/Dockerfile`](backend/Dockerfile).
 2. En el mismo proyecto de Railway, haz clic en **+ New → Database → Add PostgreSQL** y **+ New → Database → Add Redis**.
 3. En el servicio del **Backend** → pestaña **Variables**, agrega:
@@ -43,7 +43,7 @@ node -e "console.log('QR_SIGNING_SECRET=' + require('crypto').randomBytes(32).to
    - `PEY_WEBHOOK_SECRET=<whsec_generado_en_portal_pey>`
    - `PEY_MOCK_MODE=false`
    - `CORS_ORIGIN=https://<tu-proyecto>.vercel.app` *(lo actualizas en cuanto Vercel te dé la URL)*
-4. En el servicio del Backend → **Settings → Networking → Generate Domain** para obtener tu URL HTTPS (ej. `https://codi-gol-production.up.railway.app`).
+4. En el servicio del Backend → **Settings → Networking → Generate Domain** para obtener tu URL HTTPS (ej. `https://tribuna-pay-production.up.railway.app`).
 5. Verifica salud en:
    ```text
    https://<tu-backend>.up.railway.app/health
@@ -54,7 +54,7 @@ node -e "console.log('QR_SIGNING_SECRET=' + require('crypto').randomBytes(32).to
 
 ## Paso 4 — Desplegar Frontend PWA en Vercel (\$0/mes)
 
-1. Entra a [vercel.com](https://vercel.com) → **Add New… → Project** → importa tu repo `codi-gol`.
+1. Entra a [vercel.com](https://vercel.com) → **Add New… → Project** → importa tu repo `tribuna_pay`.
 2. **MUY IMPORTANTE:** en **Root Directory**, selecciona **`frontend`** (usará [`frontend/vercel.json`](frontend/vercel.json)).
 3. En **Environment Variables**, agrega:
    - `VITE_API_BASE_URL=https://<tu-backend>.up.railway.app` *(sin diagonal final)*

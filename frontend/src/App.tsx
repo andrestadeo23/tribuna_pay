@@ -33,7 +33,7 @@ type AppMode = 'storefront' | 'admin' | 'staff';
 type StorefrontTab = 'tickets' | 'concessions' | 'souvenirs' | 'passes';
 type ThemeMode = 'dark' | 'light';
 
-const THEME_STORAGE_KEY = 'codigol:theme:v1';
+const THEME_STORAGE_KEY = 'tribunapay:theme:v1';
 
 function getInitialTheme(): ThemeMode {
   try {
@@ -132,16 +132,16 @@ export function App() {
       clearAuthSession();
       setAuthSession(null);
     };
-    window.addEventListener('codigol:auth-expired', onExpired);
+    window.addEventListener('tribunapay:auth-expired', onExpired);
     return () => {
-      window.removeEventListener('codigol:auth-expired', onExpired);
+      window.removeEventListener('tribunapay:auth-expired', onExpired);
     };
   }, []);
 
   useEffect(() => {
     if (!authSession || !isOnline) return;
     void fetchCurrentSession().catch(() => {
-      // Si el token expiró o fue rechazado, apiClient emite codigol:auth-expired
+      // Si el token expiró o fue rechazado, apiClient emite tribunapay:auth-expired
     });
   }, [authSession?.token, isOnline]);
 
@@ -284,8 +284,8 @@ export function App() {
             />
             <div>
               <div className="platform-title-row">
-                <span className="platform-name">CoDi Gol</span>
-                <span className="platform-chip">Clubes & Estadios</span>
+                <span className="platform-name">TribunaPay</span>
+                <span className="platform-chip">Eventos Deportivos</span>
               </div>
               {isAdminAuthenticated && catalog && catalog.presets.length > 0 ? (
                 <select

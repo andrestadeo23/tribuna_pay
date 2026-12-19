@@ -1,8 +1,8 @@
 {
-  "name": "@codi-gol/backend",
+  "name": "@tribuna-pay/backend",
   "version": "1.0.0",
   "private": true,
-  "description": "CoDi Gol Backend API — Motor Transaccional Unificado, Cliente Pey, Idempotencia Redis y Simulador Webhook",
+  "description": "TribunaPay Backend API — Motor Transaccional Unificado, Cliente Pey, Idempotencia Redis y Simulador Webhook",
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
