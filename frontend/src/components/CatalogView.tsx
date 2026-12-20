@@ -25,7 +25,7 @@ export function CatalogView({
 }: CatalogViewProps) {
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
-  const [customerName, setCustomerName] = useState('Aficionado del Club');
+  const [customerName, setCustomerName] = useState('Aficionado');
   const checkoutFormRef = useRef<HTMLFormElement | null>(null);
 
   // Al cambiar de sección (Entradas / Alimentos / Souvenirs) limpiamos selección y filtro
@@ -114,13 +114,13 @@ export function CatalogView({
         ? {
             title: `🧣 Tienda Oficial de Souvenirs — ${club.clubName}`,
             subtitle:
-              'Jerseys, bufandas y coleccionables oficiales del equipo. Paga con CoDi y recoge sin fila con tu QR.',
+              'Indumentaria, accesorios y coleccionables oficiales del evento. Paga con CoDi y recoge sin fila con tu QR.',
             cta: 'Pagar Souvenirs con CoDi',
           }
         : {
             title: `🍺 Alimentos y Bebidas — Barra Express`,
             subtitle:
-              'Pide desde tu asiento antes o durante el medio tiempo; cobro idempotente a prueba de señal débil.',
+              'Pide desde tu lugar sin perderte la acción; cobro idempotente a prueba de señal débil.',
             cta: 'Ordenar con CoDi',
           };
 

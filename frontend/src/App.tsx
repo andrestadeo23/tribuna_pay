@@ -3,6 +3,7 @@ import { AuthGate } from './components/AuthGate';
 import { CatalogView } from './components/CatalogView';
 import { ClubAdminView } from './components/ClubAdminView';
 import { ClubLogo } from './components/ClubLogo';
+import { EventDirectoryBar } from './components/EventDirectoryBar';
 import { OfflinePassesView } from './components/OfflinePassesView';
 import { PaymentModal } from './components/PaymentModal';
 import { StaffScannerView } from './components/StaffScannerView';
@@ -20,13 +21,16 @@ import {
   markOfflinePassRedeemed,
   saveOfflinePassFromOrder,
 } from './services/offlineStorage';
-import type {
-  AuthSession,
-  CatalogResponse,
-  ClubProfile,
-  OfflinePassRecord,
-  OrderDTO,
-  OrderType,
+import {
+  getEventStatusMeta,
+  getSportMeta,
+  getVenueMeta,
+  type AuthSession,
+  type CatalogResponse,
+  type ClubProfile,
+  type OfflinePassRecord,
+  type OrderDTO,
+  type OrderType,
 } from './types/api';
 
 type AppMode = 'storefront' | 'admin' | 'staff';
@@ -53,9 +57,35 @@ function getInitialTheme(): ThemeMode {
 
 interface LastCheckoutRequest {
   idempotencyKey: string;
+  clubId?: string;
+  eventId?: string;
   orderType: OrderType;
   customerName: string;
   items: Array<{ catalogItemId: string; quantity: number }>;
+}
+
+function readInitialUrlSelection(): { clubId?: string; eventId?: string } {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const clubId = params.get('venue')?.trim() || undefined;
+    const eventId = params.get('event')?.trim() || undefined;
+    return { clubId, eventId };
+  } catch {
+    return {};
+  }
+}
+
+function syncUrlSelection(clubId?: string, eventId?: string): void {
+  try {
+    const url = new URL(window.location.href);
+    if (clubId) url.searchParams.set('venue', clubId);
+    else url.searchParams.delete('venue');
+    if (eventId) url.searchParams.set('event', eventId);
+    else url.searchParams.delete('event');
+    window.history.replaceState({}, '', url.toString());
+  } catch {
+    // ignore history errors
+  }
 }
 
 const FALLBACK_CLUB: ClubProfile = {
@@ -64,12 +94,14 @@ const FALLBACK_CLUB: ClubProfile = {
   shortName: 'Metropolitano',
   stadiumName: 'Estadio Metropolitano',
   city: 'Ciudad de México',
-  eventName: 'Taquilla Oficial, Barra Express y Tienda del Club',
-  eventDate: 'Día de partido',
-  emblem: 'CG',
+  sportType: 'FUTBOL',
+  venueType: 'ESTADIO',
+  eventName: 'Taquilla Oficial, Barra Express y Tienda del Recinto',
+  eventDate: 'Día de evento',
+  emblem: 'TP',
   primaryColor: '#0f766e',
   accentColor: '#10b981',
-  tagline: 'Plataforma de ventas en estadio con CoDi vía Pey (0% comisión)',
+  tagline: 'Plataforma de ventas en recintos deportivos con CoDi vía Pey (0% comisión)',
 };
 
 export function App() {
@@ -80,6 +112,12 @@ export function App() {
   const [catalogSource, setCatalogSource] = useState<string>('cargando...');
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [switchingClub, setSwitchingClub] = useState(false);
+  const [selectedClubId, setSelectedClubId] = useState<string | undefined>(
+    () => readInitialUrlSelection().clubId
+  );
+  const [selectedEventId, setSelectedEventId] = useState<string | undefined>(
+    () => readInitialUrlSelection().eventId
+  );
 
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() =>
     generateIdempotencyKey()
@@ -156,27 +194,39 @@ export function App() {
     };
   }, []);
 
-  const loadCatalog = useCallback(async (forceNetwork = false) => {
-    setCatalogError(null);
-    try {
-      const result = await fetchCatalogCacheFirst(forceNetwork);
-      setCatalog(result.catalog);
-      const sourceLabel =
-        result.source === 'offline-cache'
-          ? 'Caché Local (Offline)'
-          : result.source === 'etag-cache'
-            ? `ETag 304 · Redis (${result.redisCacheHeader ?? 'HIT'})`
-            : `API · Redis (${result.redisCacheHeader ?? 'LIVE'})`;
-      setCatalogSource(sourceLabel);
-    } catch (error) {
-      setCatalogError(
-        error instanceof Error
-          ? error.message
-          : 'No se pudo cargar el catálogo. Verifica que el backend esté activo.'
-      );
-      setCatalogSource('sin conexión');
-    }
-  }, []);
+  const loadCatalog = useCallback(
+    async (
+      forceNetwork = false,
+      overrideTarget?: { clubId?: string; eventId?: string }
+    ) => {
+      setCatalogError(null);
+      const targetClubId = overrideTarget ? overrideTarget.clubId : selectedClubId;
+      const targetEventId = overrideTarget ? overrideTarget.eventId : selectedEventId;
+      try {
+        const result = await fetchCatalogCacheFirst({
+          forceNetwork,
+          clubId: targetClubId,
+          eventId: targetEventId,
+        });
+        setCatalog(result.catalog);
+        const sourceLabel =
+          result.source === 'offline-cache'
+            ? 'Caché Local (Offline)'
+            : result.source === 'etag-cache'
+              ? `ETag 304 · Redis (${result.redisCacheHeader ?? 'HIT'})`
+              : `API · Redis (${result.redisCacheHeader ?? 'LIVE'})`;
+        setCatalogSource(sourceLabel);
+      } catch (error) {
+        setCatalogError(
+          error instanceof Error
+            ? error.message
+            : 'No se pudo cargar el catálogo. Verifica que el backend esté activo.'
+        );
+        setCatalogSource('sin conexión');
+      }
+    },
+    [selectedClubId, selectedEventId]
+  );
 
   useEffect(() => {
     void loadCatalog();
@@ -184,13 +234,30 @@ export function App() {
 
   const activeClub = catalog?.club ?? FALLBACK_CLUB;
 
+  const handleBrowseVenue = async (clubId: string, eventId?: string) => {
+    if (!clubId) return;
+    setSwitchingClub(true);
+    setSelectedClubId(clubId);
+    setSelectedEventId(eventId);
+    syncUrlSelection(clubId, eventId);
+    try {
+      await loadCatalog(true, { clubId, eventId });
+      setIdempotencyKey(generateIdempotencyKey());
+    } finally {
+      setSwitchingClub(false);
+    }
+  };
+
   const handleQuickClubSwitch = async (presetId: string) => {
     if (!presetId) return;
     setSwitchingClub(true);
     try {
       const updated = await updateClubProfile({ presetId });
+      setSelectedClubId(undefined);
+      setSelectedEventId(undefined);
+      syncUrlSelection(undefined, undefined);
       setCatalog(updated);
-      setCatalogSource('Actualizado (Club)');
+      setCatalogSource('Actualizado (Recinto)');
       setIdempotencyKey(generateIdempotencyKey());
     } catch {
       // Si está offline, conservamos catálogo actual
@@ -211,6 +278,8 @@ export function App() {
 
     const requestData: LastCheckoutRequest = {
       idempotencyKey,
+      clubId: catalog?.club.id,
+      eventId: catalog?.activeEvent?.id ?? catalog?.eventId,
       orderType,
       customerName: payload.customerName,
       items: payload.items,
@@ -290,7 +359,7 @@ export function App() {
               {isAdminAuthenticated && catalog && catalog.presets.length > 0 ? (
                 <select
                   className="club-switcher-select"
-                  aria-label="Cambiar club o estadio activo"
+                  aria-label="Cambiar organización o recinto activo"
                   value={
                     catalog.presets.some((p) => p.id === activeClub.id)
                       ? activeClub.id
@@ -299,15 +368,19 @@ export function App() {
                   disabled={switchingClub || !isOnline}
                   onChange={(e) => void handleQuickClubSwitch(e.target.value)}
                 >
-                  {catalog.presets.map((preset) => (
-                    <option key={preset.id} value={preset.id}>
-                      {preset.clubName} · {preset.stadiumName}
-                    </option>
-                  ))}
+                  {catalog.presets.map((preset) => {
+                    const presetSport = getSportMeta(preset.sportType);
+                    return (
+                      <option key={preset.id} value={preset.id}>
+                        {presetSport.icon} {preset.clubName} · {preset.stadiumName}
+                      </option>
+                    );
+                  })}
                 </select>
               ) : (
                 <div className="muted" style={{ fontSize: '0.8rem' }}>
-                  {activeClub.clubName} · {activeClub.stadiumName}
+                  {getSportMeta(activeClub.sportType).icon} {activeClub.clubName} ·{' '}
+                  {activeClub.stadiumName}
                 </div>
               )}
             </div>
@@ -326,7 +399,7 @@ export function App() {
               className={`mode-btn ${appMode === 'admin' ? 'active' : ''}`}
               onClick={() => setAppMode('admin')}
             >
-              ⚙️ Panel del Club
+              ⚙️ Panel Organizador
             </button>
             <button
               type="button"
@@ -387,7 +460,17 @@ export function App() {
 
           {appMode === 'storefront' && (
             <>
-              <section className="stadium-hero" aria-label="Información del club y estadio">
+              {catalog && catalog.presets.length > 1 ? (
+                <EventDirectoryBar
+                  presets={catalog.presets}
+                  activeClubId={activeClub.id}
+                  switching={switchingClub}
+                  isOnline={isOnline}
+                  onSelectVenue={(clubId) => void handleBrowseVenue(clubId)}
+                />
+              ) : null}
+
+              <section className="stadium-hero" aria-label="Información del evento y recinto deportivo">
                 <div className="hero-top">
                   <div className="hero-identity">
                     <ClubLogo
@@ -398,7 +481,10 @@ export function App() {
                     />
                     <div>
                       <p className="hero-kicker">
-                        {activeClub.stadiumName} · {activeClub.city}
+                        {getSportMeta(activeClub.sportType).icon}{' '}
+                        {getSportMeta(activeClub.sportType).label} ·{' '}
+                        {getVenueMeta(activeClub.venueType).label} · {activeClub.stadiumName} ·{' '}
+                        {activeClub.city}
                       </p>
                       <h1>{activeClub.clubName}</h1>
                       <p className="hero-event">
@@ -429,6 +515,36 @@ export function App() {
                   <span className="hero-pill">🎟️ Entradas · 🍺 Barra · 🧣 Souvenirs</span>
                   <span className="hero-pill">✈️ Pases QR listos sin internet</span>
                 </div>
+
+                {catalog?.events && catalog.events.length > 1 ? (
+                  <div className="hero-events-strip" aria-label="Fechas y eventos de este recinto">
+                    <span className="hero-events-label">📅 Fechas en este recinto:</span>
+                    <div className="hero-events-list">
+                      {catalog.events.map((evt) => {
+                        const isSelected =
+                          evt.id === (catalog.activeEvent?.id ?? catalog.eventId);
+                        const statusMeta = getEventStatusMeta(evt.status);
+                        return (
+                          <button
+                            key={evt.id}
+                            type="button"
+                            disabled={switchingClub || (!isOnline && !isSelected)}
+                            className={`hero-event-chip ${isSelected ? 'active' : ''}`}
+                            onClick={() => void handleBrowseVenue(activeClub.id, evt.id)}
+                          >
+                            <span className="hero-event-chip-name">{evt.name}</span>
+                            <span className="hero-event-chip-meta">
+                              {evt.eventDate} ·{' '}
+                              <span className={statusMeta.badgeClass}>
+                                {statusMeta.label}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
               </section>
 
               <nav

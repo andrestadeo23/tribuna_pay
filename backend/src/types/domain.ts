@@ -9,12 +9,59 @@ export type OrderStatus =
   | 'EXPIRED'
   | 'FAILED';
 
+export const SPORT_TYPES = [
+  'FUTBOL',
+  'BEISBOL',
+  'BASQUETBOL',
+  'BOX_MMA',
+  'LUCHA_LIBRE',
+  'TENIS_PADEL',
+  'AMERICANO',
+  'ATLETISMO_CARRERAS',
+  'MOTOR',
+  'OTRO',
+] as const;
+
+export type SportType = (typeof SPORT_TYPES)[number];
+
+export const VENUE_TYPES = [
+  'ESTADIO',
+  'PARQUE_BEISBOL',
+  'ARENA',
+  'CLUB_DEPORTIVO',
+  'AUTODROMO',
+  'RUTA_EXTERIOR',
+  'FORO_MULTIUSOS',
+] as const;
+
+export type VenueType = (typeof VENUE_TYPES)[number];
+
+export const EVENT_STATUSES = [
+  'UPCOMING',
+  'LIVE',
+  'FINISHED',
+  'CANCELLED',
+] as const;
+
+export type EventStatus = (typeof EVENT_STATUSES)[number];
+
+export interface VenueEvent {
+  id: string;
+  clubId: string;
+  name: string;
+  eventDate: string;
+  status: EventStatus;
+  isFeatured: boolean;
+}
+
 export interface ClubProfile {
   id: string;
   clubName: string;
   shortName: string;
   stadiumName: string;
   city: string;
+  sportType: SportType;
+  venueType: VenueType;
   eventName: string;
   eventDate: string;
   emblem: string;
@@ -46,6 +93,8 @@ export interface OrderRecord {
   id: string;
   idempotency_key: string;
   club_id: string | null;
+  event_id: string | null;
+  event_name: string | null;
   order_type: OrderType;
   customer_name: string;
   items: OrderItemSnapshot[];
@@ -80,6 +129,8 @@ export interface CatalogResponse {
   stadium: string;
   updatedAt: string;
   club: ClubProfile;
+  activeEvent: VenueEvent;
+  events: VenueEvent[];
   presets: ClubProfile[];
   tickets: CatalogItem[];
   concessions: CatalogItem[];

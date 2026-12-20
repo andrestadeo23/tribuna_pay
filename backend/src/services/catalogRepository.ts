@@ -2,15 +2,23 @@ import type { PoolClient } from 'pg';
 import { env } from '../config/env.js';
 import { query, withTransaction } from '../db/pool.js';
 import { applySchemaMigrations } from '../db/schema.js';
-import type {
-  CatalogItem,
-  CatalogSection,
-  ClubProfile,
-  OrderType,
+import {
+  EVENT_STATUSES,
+  SPORT_TYPES,
+  VENUE_TYPES,
+  type CatalogItem,
+  type CatalogSection,
+  type ClubProfile,
+  type EventStatus,
+  type OrderType,
+  type SportType,
+  type VenueEvent,
+  type VenueType,
 } from '../types/domain.js';
 import {
   CLUB_PRESETS,
   DEV_TEST_ITEM_ID,
+  buildDefaultEvents,
   buildDefaultItems,
 } from './catalogDefaults.js';
 
@@ -20,6 +28,8 @@ export interface ClubProfilePatch {
   shortName?: string;
   stadiumName?: string;
   city?: string;
+  sportType?: SportType;
+  venueType?: VenueType;
   eventName?: string;
   eventDate?: string;
   emblem?: string;
@@ -33,15 +43,35 @@ export interface ClubProfilePatch {
   socialHandle?: string | null;
 }
 
+export interface VenueEventPatch {
+  name?: string;
+  eventDate?: string;
+  status?: EventStatus;
+  isFeatured?: boolean;
+}
+
 export interface CatalogRepository {
   ensureReady(): Promise<void>;
   getActiveClub(): Promise<ClubProfile>;
+  getClubById(clubId: string): Promise<ClubProfile | null>;
   listClubs(): Promise<ClubProfile[]>;
   updateClub(patch: ClubProfilePatch): Promise<ClubProfile | null>;
   createClub(
     profile: ClubProfile,
     defaultItems: CatalogItem[]
   ): Promise<ClubProfile>;
+  listEvents(clubId: string): Promise<VenueEvent[]>;
+  findEventById(clubId: string, eventId: string): Promise<VenueEvent | null>;
+  createEvent(event: VenueEvent): Promise<VenueEvent>;
+  updateEvent(
+    clubId: string,
+    eventId: string,
+    patch: VenueEventPatch
+  ): Promise<VenueEvent | null>;
+  deleteEvent(
+    clubId: string,
+    eventId: string
+  ): Promise<'deleted' | 'not_found' | 'last_event'>;
   listActiveItems(clubId: string): Promise<CatalogItem[]>;
   findActiveItemById(
     clubId: string,
@@ -63,6 +93,8 @@ interface ClubRow {
   short_name: string;
   stadium_name: string;
   city: string;
+  sport_type: string | null;
+  venue_type: string | null;
   event_name: string;
   event_date: string;
   emblem: string;
@@ -76,6 +108,16 @@ interface ClubRow {
   social_handle: string | null;
   is_preset: boolean;
   is_active: boolean;
+  sort_order: number;
+}
+
+interface VenueEventRow {
+  id: string;
+  club_id: string;
+  name: string;
+  event_date: string;
+  status: string;
+  is_featured: boolean;
   sort_order: number;
 }
 
@@ -99,6 +141,20 @@ interface CatalogItemRow {
 
 const SCHEMA_SEED_LOCK_ID = 842901731;
 
+function normalizeSportType(value: string | null | undefined): SportType {
+  if (value && (SPORT_TYPES as readonly string[]).includes(value)) {
+    return value as SportType;
+  }
+  return 'FUTBOL';
+}
+
+function normalizeVenueType(value: string | null | undefined): VenueType {
+  if (value && (VENUE_TYPES as readonly string[]).includes(value)) {
+    return value as VenueType;
+  }
+  return 'ESTADIO';
+}
+
 function mapClubRow(row: ClubRow): ClubProfile {
   return {
     id: row.id,
@@ -106,6 +162,8 @@ function mapClubRow(row: ClubRow): ClubProfile {
     shortName: row.short_name,
     stadiumName: row.stadium_name,
     city: row.city,
+    sportType: normalizeSportType(row.sport_type),
+    venueType: normalizeVenueType(row.venue_type),
     eventName: row.event_name,
     eventDate: row.event_date,
     emblem: row.emblem,
@@ -134,6 +192,56 @@ function mapCatalogItemRow(row: CatalogItemRow): CatalogItem {
     ...(row.stock !== null ? { stock: row.stock } : {}),
     ...(row.meta && Object.keys(row.meta).length > 0 ? { meta: row.meta } : {}),
   };
+}
+
+function normalizeEventStatus(value: string | null | undefined): EventStatus {
+  if (value && (EVENT_STATUSES as readonly string[]).includes(value)) {
+    return value as EventStatus;
+  }
+  return 'UPCOMING';
+}
+
+function mapEventRow(row: VenueEventRow): VenueEvent {
+  return {
+    id: row.id,
+    clubId: row.club_id,
+    name: row.name,
+    eventDate: row.event_date,
+    status: normalizeEventStatus(row.status),
+    isFeatured: row.is_featured,
+  };
+}
+
+async function insertDefaultEventsForClub(
+  client: PoolClient,
+  club: ClubProfile
+): Promise<void> {
+  const defaultEvents = buildDefaultEvents(club);
+  for (let index = 0; index < defaultEvents.length; index += 1) {
+    const evt = defaultEvents[index];
+    await client.query(
+      `INSERT INTO events (
+          id,
+          club_id,
+          name,
+          event_date,
+          status,
+          is_featured,
+          sort_order
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        ON CONFLICT (id) DO NOTHING`,
+      [
+        evt.id,
+        evt.clubId,
+        evt.name,
+        evt.eventDate,
+        evt.status,
+        evt.isFeatured,
+        index,
+      ]
+    );
+  }
 }
 
 async function insertDefaultItemsForClub(
@@ -219,6 +327,8 @@ export class PostgresCatalogRepository implements CatalogRepository {
               short_name,
               stadium_name,
               city,
+              sport_type,
+              venue_type,
               event_name,
               event_date,
               emblem,
@@ -235,7 +345,7 @@ export class PostgresCatalogRepository implements CatalogRepository {
               sort_order
             )
             VALUES (
-              $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, TRUE, FALSE, $17
+              $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, TRUE, FALSE, $19
             )
             ON CONFLICT (id) DO NOTHING`,
           [
@@ -244,6 +354,8 @@ export class PostgresCatalogRepository implements CatalogRepository {
             preset.shortName,
             preset.stadiumName,
             preset.city,
+            preset.sportType,
+            preset.venueType,
             preset.eventName,
             preset.eventDate,
             preset.emblem,
@@ -277,15 +389,24 @@ export class PostgresCatalogRepository implements CatalogRepository {
       );
 
       for (const clubRow of clubsResult.rows) {
+        const mappedClub = mapClubRow(clubRow);
         const countResult = await client.query<{ total: string }>(
           `SELECT COUNT(*)::text AS total FROM catalog_items WHERE club_id = $1`,
           [clubRow.id]
         );
         if (Number(countResult.rows[0]?.total ?? 0) === 0) {
-          const defaults = buildDefaultItems(mapClubRow(clubRow), {
+          const defaults = buildDefaultItems(mappedClub, {
             isProduction: this.isProduction,
           });
           await insertDefaultItemsForClub(client, clubRow.id, defaults);
+        }
+
+        const eventCountRes = await client.query<{ total: string }>(
+          `SELECT COUNT(*)::text AS total FROM events WHERE club_id = $1`,
+          [clubRow.id]
+        );
+        if (Number(eventCountRes.rows[0]?.total ?? 0) === 0) {
+          await insertDefaultEventsForClub(client, mappedClub);
         }
       }
     });
@@ -307,6 +428,16 @@ export class PostgresCatalogRepository implements CatalogRepository {
       return { ...CLUB_PRESETS[0] };
     }
     return mapClubRow(fallback.rows[0]);
+  }
+
+  public async getClubById(clubId: string): Promise<ClubProfile | null> {
+    await this.ensureReady();
+    const res = await query<ClubRow>(
+      `SELECT * FROM clubs WHERE id = $1 LIMIT 1`,
+      [clubId]
+    );
+    if (res.rows.length === 0) return null;
+    return mapClubRow(res.rows[0]);
   }
 
   public async listClubs(): Promise<ClubProfile[]> {
@@ -370,6 +501,12 @@ export class PostgresCatalogRepository implements CatalogRepository {
           ? { stadiumName: patch.stadiumName }
           : {}),
         ...(patch.city !== undefined ? { city: patch.city } : {}),
+        ...(patch.sportType !== undefined
+          ? { sportType: patch.sportType }
+          : {}),
+        ...(patch.venueType !== undefined
+          ? { venueType: patch.venueType }
+          : {}),
         ...(patch.eventName !== undefined
           ? { eventName: patch.eventName }
           : {}),
@@ -405,17 +542,19 @@ export class PostgresCatalogRepository implements CatalogRepository {
              short_name = $3,
              stadium_name = $4,
              city = $5,
-             event_name = $6,
-             event_date = $7,
-             emblem = $8,
-             logo_url = $9,
-             primary_color = $10,
-             accent_color = $11,
-             tagline = $12,
-             stadium_address = $13,
-             support_email = $14,
-             website_url = $15,
-             social_handle = $16,
+             sport_type = $6,
+             venue_type = $7,
+             event_name = $8,
+             event_date = $9,
+             emblem = $10,
+             logo_url = $11,
+             primary_color = $12,
+             accent_color = $13,
+             tagline = $14,
+             stadium_address = $15,
+             support_email = $16,
+             website_url = $17,
+             social_handle = $18,
              updated_at = NOW()
          WHERE id = $1
          RETURNING *`,
@@ -425,6 +564,8 @@ export class PostgresCatalogRepository implements CatalogRepository {
           nextProfile.shortName,
           nextProfile.stadiumName,
           nextProfile.city,
+          nextProfile.sportType,
+          nextProfile.venueType,
           nextProfile.eventName,
           nextProfile.eventDate,
           nextProfile.emblem,
@@ -438,6 +579,17 @@ export class PostgresCatalogRepository implements CatalogRepository {
           nextProfile.socialHandle ?? null,
         ]
       );
+
+      if (patch.eventName !== undefined || patch.eventDate !== undefined) {
+        await client.query(
+          `UPDATE events
+           SET name = $2,
+               event_date = $3,
+               updated_at = NOW()
+           WHERE club_id = $1 AND is_featured = TRUE`,
+          [nextProfile.id, nextProfile.eventName, nextProfile.eventDate]
+        );
+      }
 
       return mapClubRow(updated.rows[0]);
     });
@@ -465,6 +617,8 @@ export class PostgresCatalogRepository implements CatalogRepository {
             short_name,
             stadium_name,
             city,
+            sport_type,
+            venue_type,
             event_name,
             event_date,
             emblem,
@@ -481,7 +635,7 @@ export class PostgresCatalogRepository implements CatalogRepository {
             sort_order
           )
           VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, FALSE, TRUE, $17
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, FALSE, TRUE, $19
           )
           RETURNING *`,
         [
@@ -490,6 +644,8 @@ export class PostgresCatalogRepository implements CatalogRepository {
           profile.shortName,
           profile.stadiumName,
           profile.city,
+          profile.sportType,
+          profile.venueType,
           profile.eventName,
           profile.eventDate,
           profile.emblem,
@@ -506,7 +662,186 @@ export class PostgresCatalogRepository implements CatalogRepository {
       );
 
       await insertDefaultItemsForClub(client, profile.id, defaultItems);
+      await insertDefaultEventsForClub(client, profile);
       return mapClubRow(inserted.rows[0]);
+    });
+  }
+
+  public async listEvents(clubId: string): Promise<VenueEvent[]> {
+    await this.ensureReady();
+    const res = await query<VenueEventRow>(
+      `SELECT *
+       FROM events
+       WHERE club_id = $1
+       ORDER BY is_featured DESC, sort_order ASC, created_at ASC`,
+      [clubId]
+    );
+    return res.rows.map(mapEventRow);
+  }
+
+  public async findEventById(
+    clubId: string,
+    eventId: string
+  ): Promise<VenueEvent | null> {
+    await this.ensureReady();
+    const res = await query<VenueEventRow>(
+      `SELECT *
+       FROM events
+       WHERE club_id = $1 AND id = $2
+       LIMIT 1`,
+      [clubId, eventId]
+    );
+    if (res.rows.length === 0) return null;
+    return mapEventRow(res.rows[0]);
+  }
+
+  public async createEvent(event: VenueEvent): Promise<VenueEvent> {
+    await this.ensureReady();
+    return withTransaction(async (client) => {
+      if (event.isFeatured) {
+        await client.query(
+          `UPDATE events
+           SET is_featured = FALSE, updated_at = NOW()
+           WHERE club_id = $1 AND is_featured = TRUE`,
+          [event.clubId]
+        );
+      }
+
+      const maxOrderRes = await client.query<{ next_order: number }>(
+        `SELECT COALESCE(MAX(sort_order), 0) + 1 AS next_order
+         FROM events
+         WHERE club_id = $1`,
+        [event.clubId]
+      );
+      const sortOrder = maxOrderRes.rows[0]?.next_order ?? 1;
+
+      const inserted = await client.query<VenueEventRow>(
+        `INSERT INTO events (
+            id,
+            club_id,
+            name,
+            event_date,
+            status,
+            is_featured,
+            sort_order
+          )
+          VALUES ($1, $2, $3, $4, $5, $6, $7)
+          RETURNING *`,
+        [
+          event.id,
+          event.clubId,
+          event.name,
+          event.eventDate,
+          event.status,
+          event.isFeatured,
+          sortOrder,
+        ]
+      );
+
+      if (event.isFeatured) {
+        await client.query(
+          `UPDATE clubs
+           SET event_name = $2, event_date = $3, updated_at = NOW()
+           WHERE id = $1`,
+          [event.clubId, event.name, event.eventDate]
+        );
+      }
+
+      return mapEventRow(inserted.rows[0]);
+    });
+  }
+
+  public async updateEvent(
+    clubId: string,
+    eventId: string,
+    patch: VenueEventPatch
+  ): Promise<VenueEvent | null> {
+    await this.ensureReady();
+    return withTransaction(async (client) => {
+      const existingRes = await client.query<VenueEventRow>(
+        `SELECT * FROM events WHERE club_id = $1 AND id = $2 FOR UPDATE`,
+        [clubId, eventId]
+      );
+      if (existingRes.rows.length === 0) return null;
+
+      const current = mapEventRow(existingRes.rows[0]);
+      const nextIsFeatured =
+        patch.isFeatured !== undefined ? patch.isFeatured : current.isFeatured;
+
+      if (patch.isFeatured === true && !current.isFeatured) {
+        await client.query(
+          `UPDATE events
+           SET is_featured = FALSE, updated_at = NOW()
+           WHERE club_id = $1 AND is_featured = TRUE AND id <> $2`,
+          [clubId, eventId]
+        );
+      }
+
+      const nextName = patch.name !== undefined ? patch.name : current.name;
+      const nextDate =
+        patch.eventDate !== undefined ? patch.eventDate : current.eventDate;
+      const nextStatus =
+        patch.status !== undefined ? patch.status : current.status;
+
+      const updated = await client.query<VenueEventRow>(
+        `UPDATE events
+         SET name = $3,
+             event_date = $4,
+             status = $5,
+             is_featured = $6,
+             updated_at = NOW()
+         WHERE club_id = $1 AND id = $2
+         RETURNING *`,
+        [clubId, eventId, nextName, nextDate, nextStatus, nextIsFeatured]
+      );
+
+      if (nextIsFeatured) {
+        await client.query(
+          `UPDATE clubs
+           SET event_name = $2, event_date = $3, updated_at = NOW()
+           WHERE id = $1`,
+          [clubId, nextName, nextDate]
+        );
+      }
+
+      return mapEventRow(updated.rows[0]);
+    });
+  }
+
+  public async deleteEvent(
+    clubId: string,
+    eventId: string
+  ): Promise<'deleted' | 'not_found' | 'last_event'> {
+    await this.ensureReady();
+    return withTransaction(async (client) => {
+      const allRes = await client.query<VenueEventRow>(
+        `SELECT * FROM events WHERE club_id = $1 ORDER BY is_featured DESC, sort_order ASC, created_at ASC FOR UPDATE`,
+        [clubId]
+      );
+      const target = allRes.rows.find((row) => row.id === eventId);
+      if (!target) return 'not_found';
+      if (allRes.rows.length <= 1) return 'last_event';
+
+      await client.query(`DELETE FROM events WHERE club_id = $1 AND id = $2`, [
+        clubId,
+        eventId,
+      ]);
+
+      if (target.is_featured) {
+        const replacement = allRes.rows.find((row) => row.id !== eventId);
+        if (replacement) {
+          await client.query(
+            `UPDATE events SET is_featured = TRUE, updated_at = NOW() WHERE id = $1`,
+            [replacement.id]
+          );
+          await client.query(
+            `UPDATE clubs SET event_name = $2, event_date = $3, updated_at = NOW() WHERE id = $1`,
+            [clubId, replacement.name, replacement.event_date]
+          );
+        }
+      }
+
+      return 'deleted';
     });
   }
 

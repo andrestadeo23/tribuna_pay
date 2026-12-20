@@ -23,7 +23,7 @@ export function AuthGate({
   onBackToStorefront,
 }: AuthGateProps) {
   const [operatorName, setOperatorName] = useState(
-    requiredRole === 'ADMIN' ? 'Administración Estadio' : 'Operador Puerta 4'
+    requiredRole === 'ADMIN' ? 'Administración del Recinto' : 'Operador Puerta 4'
   );
   const [passcode, setPasscode] = useState('');
   const [loading, setLoading] = useState(false);
@@ -67,7 +67,7 @@ export function AuthGate({
 
         <h2>
           {isAdminGate
-            ? `Acceso al Panel del Club — ${club.shortName}`
+            ? `Acceso al Panel Organizador — ${club.shortName}`
             : `Acceso al Escáner Staff — ${club.stadiumName}`}
         </h2>
 

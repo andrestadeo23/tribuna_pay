@@ -18,10 +18,13 @@ import {
   toCents,
 } from '../utils/money.js';
 import {
+  ClubNotFoundError,
   ensureCatalogPersistenceReady,
   findCatalogItemById,
   getActiveClubProfile,
+  getClubProfileById,
   invalidateCatalogCache,
+  resolveEventForClub,
 } from './catalogService.js';
 import { peyClient } from './peyClient.js';
 import {
@@ -50,6 +53,8 @@ export class DomainError extends Error {
 
 export interface CreateOrderInput {
   idempotencyKey: string;
+  clubId?: string;
+  eventId?: string;
   orderType: OrderType;
   customerName: string;
   customerPhone?: string;
@@ -60,6 +65,8 @@ export interface OrderPublicDTO {
   id: string;
   idempotencyKey: string;
   clubId: string | null;
+  eventId: string | null;
+  eventName: string | null;
   orderType: OrderType;
   customerName: string;
   items: OrderItemSnapshot[];
@@ -79,6 +86,8 @@ export function toOrderDTO(row: OrderRecord): OrderPublicDTO {
     id: row.id,
     idempotencyKey: row.idempotency_key,
     clubId: row.club_id ?? null,
+    eventId: row.event_id ?? null,
+    eventName: row.event_name ?? null,
     orderType: row.order_type,
     customerName: row.customer_name,
     items: row.items,
@@ -210,7 +219,14 @@ export async function createOrder(
     return { order: toOrderDTO(existingByKey.rows[0]), created: false };
   }
 
-  const club = await getActiveClubProfile();
+  const requestedClubId = input.clubId?.trim();
+  const club = requestedClubId
+    ? await getClubProfileById(requestedClubId)
+    : await getActiveClubProfile();
+  if (!club) {
+    throw new ClubNotFoundError(requestedClubId ?? 'active');
+  }
+  const { activeEvent } = await resolveEventForClub(club, input.eventId);
   const snapshots: OrderItemSnapshot[] = [];
   const subtotalCentsList: number[] = [];
   const catalogItemsById = new Map<string, CatalogItem>();
@@ -278,6 +294,8 @@ export async function createOrder(
     `INSERT INTO orders (
         idempotency_key,
         club_id,
+        event_id,
+        event_name,
         order_type,
         customer_name,
         items,
@@ -285,11 +303,13 @@ export async function createOrder(
         status,
         expires_at
       )
-      VALUES ($1, $2, $3, $4, $5::jsonb, $6, 'PENDING_PAYMENT', $7)
+      VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, 'PENDING_PAYMENT', $9)
       RETURNING *`,
     [
       input.idempotencyKey,
       club.id,
+      activeEvent.id,
+      activeEvent.name,
       input.orderType,
       input.customerName,
       JSON.stringify(snapshots),
@@ -380,20 +400,33 @@ function classifyOrderSection(
 
 export async function listRecentOrdersAndSummary(
   limit = 30,
-  clubId?: string
+  clubId?: string,
+  eventId?: string
 ): Promise<OrdersDashboardSummary> {
   await ensureCatalogPersistenceReady();
   const safeLimit = Math.max(1, Math.min(100, limit));
   const normalizedClubId = clubId?.trim();
-  const result = normalizedClubId
-    ? await query<OrderRecord>(
-        `SELECT * FROM orders WHERE club_id = $1 ORDER BY created_at DESC LIMIT $2`,
-        [normalizedClubId, safeLimit]
-      )
-    : await query<OrderRecord>(
-        `SELECT * FROM orders ORDER BY created_at DESC LIMIT $1`,
-        [safeLimit]
-      );
+  const normalizedEventId = eventId?.trim();
+  const result =
+    normalizedClubId && normalizedEventId
+      ? await query<OrderRecord>(
+          `SELECT * FROM orders WHERE club_id = $1 AND event_id = $2 ORDER BY created_at DESC LIMIT $3`,
+          [normalizedClubId, normalizedEventId, safeLimit]
+        )
+      : normalizedEventId
+        ? await query<OrderRecord>(
+            `SELECT * FROM orders WHERE event_id = $1 ORDER BY created_at DESC LIMIT $2`,
+            [normalizedEventId, safeLimit]
+          )
+        : normalizedClubId
+          ? await query<OrderRecord>(
+              `SELECT * FROM orders WHERE club_id = $1 ORDER BY created_at DESC LIMIT $2`,
+              [normalizedClubId, safeLimit]
+            )
+          : await query<OrderRecord>(
+              `SELECT * FROM orders ORDER BY created_at DESC LIMIT $1`,
+              [safeLimit]
+            );
 
   const orders = result.rows.map(toOrderDTO);
   let paidRevenueCents = 0;

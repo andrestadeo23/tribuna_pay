@@ -2095,3 +2095,169 @@ button:disabled {
   opacity: 0;
   cursor: pointer;
 }
+
+/* =========================================================
+   Cartelera Multideporte y Selector de Fechas por Recinto
+   ========================================================= */
+.cartelera-bar {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 0.9rem 1.05rem;
+  margin-bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.cartelera-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.cartelera-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.cartelera-title {
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.cartelera-sport-pills {
+  margin-bottom: 0;
+}
+
+.cartelera-grid {
+  margin-top: 0.25rem;
+}
+
+.cartelera-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+  min-width: 0;
+}
+
+.cartelera-card-sport {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--club-accent);
+}
+
+.hero-events-strip {
+  margin-top: 0.9rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.hero-events-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.hero-events-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.hero-event-chip {
+  text-align: left;
+  background: rgba(9, 16, 29, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  border-radius: 12px;
+  padding: 0.5rem 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.15s ease;
+}
+
+.hero-event-chip:hover:not(:disabled) {
+  background: rgba(9, 16, 29, 0.55);
+  border-color: rgba(255, 255, 255, 0.45);
+  transform: translateY(-1px);
+}
+
+.hero-event-chip.active {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+.hero-event-chip-name {
+  font-size: 0.83rem;
+  font-weight: 700;
+}
+
+.hero-event-chip-meta {
+  font-size: 0.74rem;
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.event-status-live {
+  color: #fca5a5;
+  font-weight: 700;
+}
+
+.event-status-upcoming {
+  color: #a7f3d0;
+  font-weight: 600;
+}
+
+.event-status-finished {
+  color: #cbd5e1;
+}
+
+.event-status-cancelled {
+  color: #fda4af;
+  text-decoration: line-through;
+}
+
+:root[data-theme='light'] .cartelera-card-sport {
+  color: var(--club-primary);
+}
+
+:root[data-theme='light'] .panel-card .event-status-live {
+  color: #b91c1c;
+}
+
+:root[data-theme='light'] .panel-card .event-status-upcoming {
+  color: #047857;
+}
+
+:root[data-theme='light'] .panel-card .event-status-finished {
+  color: #475569;
+}
+
+.event-status-select {
+  background: var(--surface-alt, rgba(9, 16, 29, 0.72));
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 0.38rem 0.6rem;
+  font-family: inherit;
+  font-size: 0.82rem;
+}
+
+:root[data-theme='light'] .event-status-select {
+  background: #ffffff;
+}

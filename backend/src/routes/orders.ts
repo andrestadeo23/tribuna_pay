@@ -11,6 +11,8 @@ import {
 export const ordersRouter = Router();
 
 const createOrderSchema = z.object({
+  clubId: z.string().trim().min(1).max(64).optional(),
+  eventId: z.string().trim().min(1).max(80).optional(),
   orderType: z.enum(['TICKET', 'CONCESSION']),
   customerName: z.string().trim().min(2).max(120),
   customerPhone: z.string().trim().min(8).max(20).optional(),
@@ -37,7 +39,9 @@ ordersRouter.get('/', requireAdmin, async (req, res, next) => {
     const limit = Number.isFinite(rawLimit) ? rawLimit : 30;
     const clubId =
       typeof req.query.clubId === 'string' ? req.query.clubId : undefined;
-    const summary = await listRecentOrdersAndSummary(limit, clubId);
+    const eventId =
+      typeof req.query.eventId === 'string' ? req.query.eventId : undefined;
+    const summary = await listRecentOrdersAndSummary(limit, clubId, eventId);
     res.status(200).json(summary);
   } catch (error) {
     next(error);
@@ -62,6 +66,8 @@ ordersRouter.post('/', idempotencyMiddleware, async (req, res, next) => {
 
     const { order, created } = await createOrder({
       idempotencyKey: req.idempotencyKey!,
+      clubId: parsed.data.clubId,
+      eventId: parsed.data.eventId,
       orderType: parsed.data.orderType,
       customerName: parsed.data.customerName,
       customerPhone: parsed.data.customerPhone,
@@ -144,6 +150,9 @@ ordersRouter.get('/:id/pass', async (req, res, next) => {
     res.setHeader('Cache-Control', 'private, max-age=3600');
     res.status(200).json({
       orderId: order.id,
+      clubId: order.clubId,
+      eventId: order.eventId,
+      eventName: order.eventName,
       orderType: order.orderType,
       customerName: order.customerName,
       items: order.items,

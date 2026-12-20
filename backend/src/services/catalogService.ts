@@ -6,18 +6,27 @@ import type {
   CatalogResponse,
   CatalogSection,
   ClubProfile,
+  EventStatus,
   OrderType,
+  SportType,
+  VenueEvent,
+  VenueType,
 } from '../types/domain.js';
-import { CLUB_PRESETS, buildDefaultItems } from './catalogDefaults.js';
+import {
+  CLUB_PRESETS,
+  DEFAULT_VENUE_BY_SPORT,
+  buildDefaultItems,
+} from './catalogDefaults.js';
 import {
   defaultCatalogRepository,
   type CatalogRepository,
   type ClubProfilePatch,
+  type VenueEventPatch,
 } from './catalogRepository.js';
 
 export { CLUB_PRESETS, buildDefaultItems };
 
-const CATALOG_CACHE_KEY = 'catalog:stadium:v4';
+const CATALOG_CACHE_PREFIX = 'catalog:venue:v6';
 const CATALOG_TTL_SECONDS = 120;
 
 export class ClubNotFoundError extends Error {
@@ -35,6 +44,8 @@ export interface CreateClubInput {
   shortName: string;
   stadiumName: string;
   city: string;
+  sportType?: SportType;
+  venueType?: VenueType;
   eventName: string;
   eventDate: string;
   emblem: string;
@@ -57,6 +68,19 @@ export interface CreateCatalogItemInput {
   badge?: string;
   stock?: number;
   pickupOrGate?: string;
+}
+
+export interface CreateVenueEventInput {
+  clubId?: string;
+  name: string;
+  eventDate: string;
+  status?: EventStatus;
+  isFeatured?: boolean;
+}
+
+export interface CatalogQueryOptions {
+  clubId?: string;
+  eventId?: string;
 }
 
 export interface CatalogWithCacheMeta {
@@ -82,10 +106,22 @@ function computeEtag(serialized: string): string {
 
 export function createCatalogService(deps: CatalogServiceDependencies) {
   const { repository, cacheStore, isProduction } = deps;
+  const knownCacheKeys = new Set<string>([
+    `${CATALOG_CACHE_PREFIX}:active:featured`,
+  ]);
+
+  function cacheKeyFor(options?: CatalogQueryOptions): string {
+    const clubPart = options?.clubId?.trim() || 'active';
+    const eventPart = options?.eventId?.trim() || 'featured';
+    return `${CATALOG_CACHE_PREFIX}:${clubPart}:${eventPart}`;
+  }
 
   async function invalidateCatalogCache(): Promise<void> {
+    const keys = Array.from(knownCacheKeys);
+    knownCacheKeys.clear();
+    knownCacheKeys.add(`${CATALOG_CACHE_PREFIX}:active:featured`);
     try {
-      await cacheStore.del(CATALOG_CACHE_KEY);
+      await Promise.all(keys.map((key) => cacheStore.del(key)));
     } catch {
       // Redis puede no estar disponible en pruebas unitarias sin contenedores
     }
@@ -97,6 +133,35 @@ export function createCatalogService(deps: CatalogServiceDependencies) {
 
   async function getActiveClubProfile(): Promise<ClubProfile> {
     return repository.getActiveClub();
+  }
+
+  async function getClubProfileById(clubId: string): Promise<ClubProfile | null> {
+    return repository.getClubById(clubId);
+  }
+
+  async function resolveEventForClub(
+    club: ClubProfile,
+    eventId?: string
+  ): Promise<{ activeEvent: VenueEvent; events: VenueEvent[] }> {
+    const events = await repository.listEvents(club.id);
+    if (events.length === 0) {
+      const fallback: VenueEvent = {
+        id: `evt-${club.id}-main`,
+        clubId: club.id,
+        name: club.eventName,
+        eventDate: club.eventDate,
+        status: 'UPCOMING',
+        isFeatured: true,
+      };
+      return { activeEvent: fallback, events: [fallback] };
+    }
+
+    const trimmedEventId = eventId?.trim();
+    const matched = trimmedEventId
+      ? events.find((evt) => evt.id === trimmedEventId)
+      : undefined;
+    const featured = events.find((evt) => evt.isFeatured) ?? events[0];
+    return { activeEvent: matched ?? featured, events };
   }
 
   async function updateActiveClubProfile(
@@ -119,12 +184,18 @@ export function createCatalogService(deps: CatalogServiceDependencies) {
       .replace(/^-+|-+$/g, '')
       .slice(0, 24);
 
+    const sportType: SportType = input.sportType ?? 'FUTBOL';
+    const venueType: VenueType =
+      input.venueType ?? DEFAULT_VENUE_BY_SPORT[sportType];
+
     const profile: ClubProfile = {
       id: `club-${slug || 'nuevo'}-${crypto.randomBytes(3).toString('hex')}`,
       clubName: input.clubName.trim(),
       shortName: input.shortName.trim(),
       stadiumName: input.stadiumName.trim(),
       city: input.city.trim(),
+      sportType,
+      venueType,
       eventName: input.eventName.trim(),
       eventDate: input.eventDate.trim(),
       emblem: input.emblem.trim().toUpperCase(),
@@ -222,6 +293,75 @@ export function createCatalogService(deps: CatalogServiceDependencies) {
     await invalidateCatalogCache();
   }
 
+  async function createVenueEvent(
+    input: CreateVenueEventInput
+  ): Promise<VenueEvent> {
+    const targetClub = input.clubId?.trim()
+      ? await repository.getClubById(input.clubId.trim())
+      : await repository.getActiveClub();
+    if (!targetClub) {
+      throw new ClubNotFoundError(input.clubId ?? 'active');
+    }
+
+    const slug = input.name
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 24);
+
+    const newEvent: VenueEvent = {
+      id: `evt-${slug || 'fecha'}-${crypto.randomBytes(3).toString('hex')}`,
+      clubId: targetClub.id,
+      name: input.name.trim(),
+      eventDate: input.eventDate.trim(),
+      status: input.status ?? 'UPCOMING',
+      isFeatured: input.isFeatured ?? false,
+    };
+
+    const created = await repository.createEvent(newEvent);
+    await invalidateCatalogCache();
+    return created;
+  }
+
+  async function updateVenueEvent(
+    eventId: string,
+    patch: VenueEventPatch,
+    clubId?: string
+  ): Promise<VenueEvent | null> {
+    const targetClub = clubId?.trim()
+      ? await repository.getClubById(clubId.trim())
+      : await repository.getActiveClub();
+    if (!targetClub) {
+      throw new ClubNotFoundError(clubId ?? 'active');
+    }
+
+    const updated = await repository.updateEvent(targetClub.id, eventId, patch);
+    if (updated) {
+      await invalidateCatalogCache();
+    }
+    return updated;
+  }
+
+  async function deleteVenueEvent(
+    eventId: string,
+    clubId?: string
+  ): Promise<'deleted' | 'not_found' | 'last_event'> {
+    const targetClub = clubId?.trim()
+      ? await repository.getClubById(clubId.trim())
+      : await repository.getActiveClub();
+    if (!targetClub) {
+      throw new ClubNotFoundError(clubId ?? 'active');
+    }
+
+    const outcome = await repository.deleteEvent(targetClub.id, eventId);
+    if (outcome === 'deleted') {
+      await invalidateCatalogCache();
+    }
+    return outcome;
+  }
+
   async function findCatalogItemById(
     id: string,
     clubId?: string
@@ -230,19 +370,40 @@ export function createCatalogService(deps: CatalogServiceDependencies) {
     return repository.findActiveItemById(resolvedClubId, id);
   }
 
-  async function buildCatalogFromPersistence(): Promise<CatalogResponse> {
+  async function buildCatalogFromPersistence(
+    options?: CatalogQueryOptions
+  ): Promise<CatalogResponse> {
+    const requestedClubId = options?.clubId?.trim();
     const [club, presets] = await Promise.all([
-      repository.getActiveClub(),
+      requestedClubId
+        ? repository.getClubById(requestedClubId)
+        : repository.getActiveClub(),
       repository.listClubs(),
     ]);
-    const items = await repository.listActiveItems(club.id);
+
+    if (!club) {
+      throw new ClubNotFoundError(requestedClubId ?? 'active');
+    }
+
+    const [items, { activeEvent, events }] = await Promise.all([
+      repository.listActiveItems(club.id),
+      resolveEventForClub(club, options?.eventId),
+    ]);
+
+    const effectiveClub: ClubProfile = {
+      ...club,
+      eventName: activeEvent.name,
+      eventDate: activeEvent.eventDate,
+    };
 
     return {
-      eventId: `evt-${club.id}-2026`,
-      eventName: club.eventName,
+      eventId: activeEvent.id,
+      eventName: activeEvent.name,
       stadium: club.stadiumName,
       updatedAt: new Date().toISOString(),
-      club,
+      club: effectiveClub,
+      activeEvent,
+      events,
       presets,
       tickets: items.filter((i) => i.section === 'TICKET'),
       concessions: items.filter((i) => i.section === 'FOOD_DRINK'),
@@ -250,9 +411,14 @@ export function createCatalogService(deps: CatalogServiceDependencies) {
     };
   }
 
-  async function getCatalogWithCache(): Promise<CatalogWithCacheMeta> {
+  async function getCatalogWithCache(
+    options?: CatalogQueryOptions
+  ): Promise<CatalogWithCacheMeta> {
+    const cacheKey = cacheKeyFor(options);
+    knownCacheKeys.add(cacheKey);
+
     try {
-      const cached = await cacheStore.get(CATALOG_CACHE_KEY);
+      const cached = await cacheStore.get(cacheKey);
       if (cached) {
         const catalog = JSON.parse(cached) as CatalogResponse;
         const etag = computeEtag(cached);
@@ -263,7 +429,7 @@ export function createCatalogService(deps: CatalogServiceDependencies) {
         '[Catalog] Redis cache unavailable, serving from PostgreSQL:',
         error
       );
-      const catalog = await buildCatalogFromPersistence();
+      const catalog = await buildCatalogFromPersistence(options);
       return {
         catalog,
         etag: computeEtag(JSON.stringify(catalog)),
@@ -271,13 +437,13 @@ export function createCatalogService(deps: CatalogServiceDependencies) {
       };
     }
 
-    const catalog = await buildCatalogFromPersistence();
+    const catalog = await buildCatalogFromPersistence(options);
     const serialized = JSON.stringify(catalog);
     const etag = computeEtag(serialized);
 
     try {
       await cacheStore.set(
-        CATALOG_CACHE_KEY,
+        cacheKey,
         serialized,
         'EX',
         CATALOG_TTL_SECONDS
@@ -292,8 +458,13 @@ export function createCatalogService(deps: CatalogServiceDependencies) {
   return {
     ensureCatalogPersistenceReady,
     getActiveClubProfile,
+    getClubProfileById,
+    resolveEventForClub,
     updateActiveClubProfile,
     createNewClub,
+    createVenueEvent,
+    updateVenueEvent,
+    deleteVenueEvent,
     addCatalogItem,
     updateCatalogItemStock,
     removeCatalogItem,
@@ -314,9 +485,14 @@ const defaultCatalogService = createCatalogService({
 export const ensureCatalogPersistenceReady =
   defaultCatalogService.ensureCatalogPersistenceReady;
 export const getActiveClubProfile = defaultCatalogService.getActiveClubProfile;
+export const getClubProfileById = defaultCatalogService.getClubProfileById;
+export const resolveEventForClub = defaultCatalogService.resolveEventForClub;
 export const updateActiveClubProfile =
   defaultCatalogService.updateActiveClubProfile;
 export const createNewClub = defaultCatalogService.createNewClub;
+export const createVenueEvent = defaultCatalogService.createVenueEvent;
+export const updateVenueEvent = defaultCatalogService.updateVenueEvent;
+export const deleteVenueEvent = defaultCatalogService.deleteVenueEvent;
 export const addCatalogItem = defaultCatalogService.addCatalogItem;
 export const updateCatalogItemStock =
   defaultCatalogService.updateCatalogItemStock;

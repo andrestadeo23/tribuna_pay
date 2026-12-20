@@ -1,14 +1,18 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAdmin } from '../middleware/auth.js';
+import { EVENT_STATUSES, SPORT_TYPES, VENUE_TYPES } from '../types/domain.js';
 import {
   addCatalogItem,
   createNewClub,
+  createVenueEvent,
+  deleteVenueEvent,
   getCatalogWithCache,
   removeCatalogItem,
   resetCatalogToDefaults,
   updateActiveClubProfile,
   updateCatalogItemStock,
+  updateVenueEvent,
 } from '../services/catalogService.js';
 
 export const catalogRouter = Router();
@@ -72,6 +76,8 @@ const updateClubSchema = z.object({
   shortName: z.string().trim().min(2).max(32).optional(),
   stadiumName: z.string().trim().min(2).max(80).optional(),
   city: z.string().trim().min(2).max(60).optional(),
+  sportType: z.enum(SPORT_TYPES).optional(),
+  venueType: z.enum(VENUE_TYPES).optional(),
   eventName: z.string().trim().min(3).max(120).optional(),
   eventDate: z.string().trim().min(2).max(60).optional(),
   emblem: z.string().trim().min(1).max(4).optional(),
@@ -90,6 +96,8 @@ const createClubSchema = z.object({
   shortName: z.string().trim().min(2).max(32),
   stadiumName: z.string().trim().min(2).max(80),
   city: z.string().trim().min(2).max(60),
+  sportType: z.enum(SPORT_TYPES).optional(),
+  venueType: z.enum(VENUE_TYPES).optional(),
   eventName: z.string().trim().min(3).max(120),
   eventDate: z.string().trim().min(2).max(60),
   emblem: z.string().trim().min(1).max(4),
@@ -118,13 +126,42 @@ const updateStockSchema = z.object({
   stock: z.union([z.coerce.number().int().min(0).max(100000), z.null()]),
 });
 
+const createEventSchema = z.object({
+  clubId: z.string().trim().min(1).max(64).optional(),
+  name: z.string().trim().min(3).max(120),
+  eventDate: z.string().trim().min(2).max(60),
+  status: z.enum(EVENT_STATUSES).optional(),
+  isFeatured: z.boolean().optional(),
+});
+
+const updateEventSchema = z.object({
+  clubId: z.string().trim().min(1).max(64).optional(),
+  name: z.string().trim().min(3).max(120).optional(),
+  eventDate: z.string().trim().min(2).max(60).optional(),
+  status: z.enum(EVENT_STATUSES).optional(),
+  isFeatured: z.boolean().optional(),
+});
+
 /**
  * GET /api/v1/catalog
- * Sirve perfil del club/estadio, entradas, alimentos/bebidas y souvenirs desde Redis (ETag + Cache-Control).
+ * Sirve perfil del recinto/organización, cartelera de eventos, entradas, alimentos y souvenirs desde Redis (ETag + Cache-Control).
+ * Acepta opcionalmente `?clubId=...&eventId=...` para explorar cualquier recinto y fecha de la cartelera.
  */
 catalogRouter.get('/', async (req, res, next) => {
   try {
-    const { catalog, etag, cacheStatus } = await getCatalogWithCache();
+    const clubId =
+      typeof req.query.clubId === 'string' && req.query.clubId.trim()
+        ? req.query.clubId.trim()
+        : undefined;
+    const eventId =
+      typeof req.query.eventId === 'string' && req.query.eventId.trim()
+        ? req.query.eventId.trim()
+        : undefined;
+
+    const { catalog, etag, cacheStatus } = await getCatalogWithCache({
+      clubId,
+      eventId,
+    });
 
     res.setHeader('ETag', etag);
     res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
@@ -268,6 +305,107 @@ catalogRouter.delete('/items/:id', requireAdmin, async (req, res, next) => {
     }
 
     const { catalog } = await getCatalogWithCache();
+    res.status(200).json({ removed: true, catalog });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * POST /api/v1/catalog/events
+ * Crea un nuevo evento o fecha en el calendario del recinto activo (o del clubId indicado).
+ */
+catalogRouter.post('/events', requireAdmin, async (req, res, next) => {
+  try {
+    const parsed = createEventSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'VALIDATION_ERROR',
+        message: 'Datos inválidos para registrar un nuevo evento.',
+        issues: parsed.error.flatten(),
+      });
+      return;
+    }
+
+    const event = await createVenueEvent(parsed.data);
+    const { catalog } = await getCatalogWithCache({
+      clubId: parsed.data.clubId,
+      eventId: event.id,
+    });
+    res.status(201).json({ event, catalog });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * PATCH /api/v1/catalog/events/:id
+ * Actualiza nombre, fecha, estado o destacado de un evento del recinto.
+ */
+catalogRouter.patch('/events/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const parsed = updateEventSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'VALIDATION_ERROR',
+        message: 'Datos inválidos para actualizar el evento.',
+        issues: parsed.error.flatten(),
+      });
+      return;
+    }
+
+    const eventId = Array.isArray(req.params.id)
+      ? req.params.id[0]
+      : req.params.id;
+    const { clubId, ...patch } = parsed.data;
+    const event = await updateVenueEvent(eventId, patch, clubId);
+    if (!event) {
+      res.status(404).json({
+        error: 'EVENT_NOT_FOUND',
+        message: 'No se encontró el evento solicitado en este recinto.',
+      });
+      return;
+    }
+
+    const { catalog } = await getCatalogWithCache({ clubId });
+    res.status(200).json({ event, catalog });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * DELETE /api/v1/catalog/events/:id
+ * Elimina un evento secundario del recinto (siempre se conserva al menos uno).
+ */
+catalogRouter.delete('/events/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const eventId = Array.isArray(req.params.id)
+      ? req.params.id[0]
+      : req.params.id;
+    const clubId =
+      typeof req.query.clubId === 'string' && req.query.clubId.trim()
+        ? req.query.clubId.trim()
+        : undefined;
+
+    const outcome = await deleteVenueEvent(eventId, clubId);
+    if (outcome === 'not_found') {
+      res.status(404).json({
+        error: 'EVENT_NOT_FOUND',
+        message: 'No se encontró el evento solicitado.',
+      });
+      return;
+    }
+    if (outcome === 'last_event') {
+      res.status(409).json({
+        error: 'CANNOT_DELETE_LAST_EVENT',
+        message:
+          'Cada recinto debe conservar al menos un evento activo en su cartelera.',
+      });
+      return;
+    }
+
+    const { catalog } = await getCatalogWithCache({ clubId });
     res.status(200).json({ removed: true, catalog });
   } catch (error) {
     next(error);

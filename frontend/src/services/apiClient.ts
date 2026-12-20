@@ -6,6 +6,7 @@ import type {
   CreateCatalogItemInput,
   CreateClubProfileInput,
   CreateOrderResult,
+  CreateVenueEventInput,
   OperatorRole,
   OrderDTO,
   OrderType,
@@ -13,6 +14,8 @@ import type {
   RedeemResponse,
   SimulateWebhookResult,
   UpdateClubProfileInput,
+  UpdateVenueEventInput,
+  VenueEvent,
 } from '../types/api';
 import {
   clearAuthSession,
@@ -124,24 +127,50 @@ export async function fetchCurrentSession(): Promise<{
   };
 }
 
+export interface FetchCatalogOptions {
+  forceNetwork?: boolean;
+  clubId?: string;
+  eventId?: string;
+}
+
 /**
- * Cache-First para el catálogo: devuelve caché local inmediatamente si existe
+ * Cache-First para el catálogo: devuelve caché local inmediatamente si coincide
  * y revalida contra Redis/API usando ETag (`If-None-Match`).
+ * Acepta `clubId` y `eventId` para explorar cualquier recinto y fecha de la cartelera.
  */
-export async function fetchCatalogCacheFirst(forceNetwork = false): Promise<{
+export async function fetchCatalogCacheFirst(
+  forceOrOptions: boolean | FetchCatalogOptions = false
+): Promise<{
   catalog: CatalogResponse;
   source: 'network' | 'etag-cache' | 'offline-cache';
   redisCacheHeader: string | null;
 }> {
+  const options: FetchCatalogOptions =
+    typeof forceOrOptions === 'boolean'
+      ? { forceNetwork: forceOrOptions }
+      : forceOrOptions;
+  const { forceNetwork = false, clubId, eventId } = options;
+
   const { catalog: localCatalog, etag } = loadCachedCatalog();
+  const isCustomTarget = Boolean(clubId || eventId);
+  const localMatchesTarget =
+    localCatalog &&
+    (!clubId || localCatalog.club.id === clubId) &&
+    (!eventId || localCatalog.eventId === eventId);
+
+  const params = new URLSearchParams();
+  if (clubId) params.set('clubId', clubId);
+  if (eventId) params.set('eventId', eventId);
+  const queryStr = params.toString();
+  const url = `${API_BASE}/api/v1/catalog${queryStr ? `?${queryStr}` : ''}`;
 
   try {
     const headers: Record<string, string> = { Accept: 'application/json' };
-    if (etag && !forceNetwork) {
+    if (etag && !forceNetwork && !isCustomTarget) {
       headers['If-None-Match'] = etag;
     }
 
-    const res = await fetch(`${API_BASE}/api/v1/catalog`, { headers });
+    const res = await fetch(url, { headers });
 
     if (res.status === 304 && localCatalog) {
       return {
@@ -156,14 +185,14 @@ export async function fetchCatalogCacheFirst(forceNetwork = false): Promise<{
     }
 
     const catalog = (await res.json()) as CatalogResponse;
-    saveCachedCatalog(catalog, res.headers.get('ETag'));
+    saveCachedCatalog(catalog, isCustomTarget ? null : res.headers.get('ETag'));
     return {
       catalog,
       source: 'network',
       redisCacheHeader: res.headers.get('X-Cache'),
     };
   } catch (error) {
-    if (localCatalog) {
+    if (localCatalog && (localMatchesTarget || !isCustomTarget)) {
       return {
         catalog: localCatalog,
         source: 'offline-cache',
@@ -310,6 +339,82 @@ export async function resetClubCatalog(): Promise<CatalogResponse> {
   return data.catalog;
 }
 
+export async function createVenueEvent(
+  input: CreateVenueEventInput
+): Promise<{ event: VenueEvent; catalog: CatalogResponse }> {
+  const res = await fetch(`${API_BASE}/api/v1/catalog/events`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(input),
+  });
+
+  if (!res.ok) {
+    await parseErrorResponse(res);
+  }
+
+  const data = (await res.json()) as {
+    event: VenueEvent;
+    catalog: CatalogResponse;
+  };
+  saveCachedCatalog(data.catalog, null);
+  return data;
+}
+
+export async function updateVenueEvent(
+  eventId: string,
+  input: UpdateVenueEventInput
+): Promise<{ event: VenueEvent; catalog: CatalogResponse }> {
+  const res = await fetch(
+    `${API_BASE}/api/v1/catalog/events/${encodeURIComponent(eventId)}`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify(input),
+    }
+  );
+
+  if (!res.ok) {
+    await parseErrorResponse(res);
+  }
+
+  const data = (await res.json()) as {
+    event: VenueEvent;
+    catalog: CatalogResponse;
+  };
+  saveCachedCatalog(data.catalog, null);
+  return data;
+}
+
+export async function deleteVenueEvent(
+  eventId: string,
+  clubId?: string
+): Promise<CatalogResponse> {
+  const queryStr = clubId ? `?clubId=${encodeURIComponent(clubId)}` : '';
+  const res = await fetch(
+    `${API_BASE}/api/v1/catalog/events/${encodeURIComponent(eventId)}${queryStr}`,
+    {
+      method: 'DELETE',
+      headers: {
+        ...getAuthHeaders(),
+      },
+    }
+  );
+
+  if (!res.ok) {
+    await parseErrorResponse(res);
+  }
+
+  const data = (await res.json()) as { catalog: CatalogResponse };
+  saveCachedCatalog(data.catalog, null);
+  return data.catalog;
+}
+
 export async function fetchOrdersDashboard(
   limit = 30
 ): Promise<OrdersDashboardSummary> {
@@ -327,6 +432,8 @@ export async function fetchOrdersDashboard(
 
 export async function createOrderWithIdempotency(input: {
   idempotencyKey: string;
+  clubId?: string;
+  eventId?: string;
   orderType: OrderType;
   customerName: string;
   customerPhone?: string;
@@ -339,6 +446,8 @@ export async function createOrderWithIdempotency(input: {
       'Idempotency-Key': input.idempotencyKey,
     },
     body: JSON.stringify({
+      clubId: input.clubId || undefined,
+      eventId: input.eventId || undefined,
       orderType: input.orderType,
       customerName: input.customerName,
       customerPhone: input.customerPhone || undefined,

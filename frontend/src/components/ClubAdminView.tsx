@@ -3,24 +3,37 @@ import {
   ApiClientError,
   createCatalogItem,
   createClubProfile,
+  createVenueEvent,
   deleteCatalogItem,
+  deleteVenueEvent,
   fetchOrdersDashboard,
   resetClubCatalog,
   updateCatalogItemStock,
   updateClubProfile,
+  updateVenueEvent,
 } from '../services/apiClient';
 import {
+  EVENT_STATUSES,
+  SPORT_OPTIONS,
+  VENUE_OPTIONS,
+  getEventStatusMeta,
   getSectionLabel,
+  getSportMeta,
+  getVenueMeta,
   inferOrderSection,
   type CatalogItem,
   type CatalogResponse,
   type CatalogSection,
+  type EventStatus,
   type OrdersDashboardSummary,
+  type SportType,
+  type VenueEvent,
+  type VenueType,
 } from '../types/api';
 import { processClubLogoFile } from '../utils/logoProcessor';
 import { ClubLogo } from './ClubLogo';
 
-type AdminTab = 'overview' | 'catalog' | 'branding';
+type AdminTab = 'overview' | 'events' | 'catalog' | 'branding';
 
 interface ClubAdminViewProps {
   catalog: CatalogResponse;
@@ -54,13 +67,24 @@ export function ClubAdminView({
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
   const [stockDrafts, setStockDrafts] = useState<Record<string, string>>({});
 
-  // Club configuration form state (supports editing active club or creating a new club)
+  // Multi-event schedule management state
+  const [newEventName, setNewEventName] = useState('');
+  const [newEventDate, setNewEventDate] = useState('');
+  const [newEventStatus, setNewEventStatus] = useState<EventStatus>('UPCOMING');
+  const [newEventFeatured, setNewEventFeatured] = useState(false);
+  const [savingEvent, setSavingEvent] = useState(false);
+  const [busyEventId, setBusyEventId] = useState<string | null>(null);
+
+  // Club configuration form state (supports editing active org/venue or creating a new one)
+  const [sportFilter, setSportFilter] = useState<'ALL' | SportType>('ALL');
   const [clubFormMode, setClubFormMode] = useState<'edit' | 'create'>('edit');
   const [clubForm, setClubForm] = useState({
     clubName: catalog.club.clubName,
     shortName: catalog.club.shortName,
     stadiumName: catalog.club.stadiumName,
     city: catalog.club.city,
+    sportType: (catalog.club.sportType ?? 'FUTBOL') as SportType,
+    venueType: (catalog.club.venueType ?? 'ESTADIO') as VenueType,
     eventName: catalog.club.eventName,
     eventDate: catalog.club.eventDate,
     emblem: catalog.club.emblem,
@@ -87,6 +111,8 @@ export function ClubAdminView({
       shortName: catalog.club.shortName,
       stadiumName: catalog.club.stadiumName,
       city: catalog.club.city,
+      sportType: catalog.club.sportType ?? 'FUTBOL',
+      venueType: catalog.club.venueType ?? 'ESTADIO',
       eventName: catalog.club.eventName,
       eventDate: catalog.club.eventDate,
       emblem: catalog.club.emblem,
@@ -235,11 +261,84 @@ export function ClubAdminView({
     try {
       const updated = await resetClubCatalog();
       onCatalogUpdated(updated);
-      setFeedback('Catálogo restaurado a los artículos base del club.');
+      setFeedback('Catálogo restaurado a los artículos base del deporte.');
     } catch (error) {
       setErrorMsg(
         error instanceof Error ? error.message : 'No se pudo restaurar el catálogo.'
       );
+    }
+  };
+
+  const handleCreateEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newEventName.trim() || !newEventDate.trim()) return;
+    setSavingEvent(true);
+    setFeedback(null);
+    setErrorMsg(null);
+    try {
+      const { event, catalog: updated } = await createVenueEvent({
+        clubId: catalog.club.id,
+        name: newEventName.trim(),
+        eventDate: newEventDate.trim(),
+        status: newEventStatus,
+        isFeatured: newEventFeatured,
+      });
+      onCatalogUpdated(updated);
+      setNewEventName('');
+      setNewEventDate('');
+      setNewEventStatus('UPCOMING');
+      setNewEventFeatured(false);
+      setFeedback(`Evento "${event.name}" agregado a la cartelera de ${catalog.club.stadiumName}.`);
+    } catch (error) {
+      setErrorMsg(
+        error instanceof Error ? error.message : 'No se pudo agregar el evento.'
+      );
+    } finally {
+      setSavingEvent(false);
+    }
+  };
+
+  const handleUpdateEvent = async (
+    evt: VenueEvent,
+    patch: { status?: EventStatus; isFeatured?: boolean }
+  ) => {
+    setBusyEventId(evt.id);
+    setFeedback(null);
+    setErrorMsg(null);
+    try {
+      const { catalog: updated } = await updateVenueEvent(evt.id, {
+        clubId: catalog.club.id,
+        ...patch,
+      });
+      onCatalogUpdated(updated);
+      setFeedback(
+        patch.isFeatured
+          ? `"${evt.name}" fijado como evento principal del recinto.`
+          : `Estado de "${evt.name}" actualizado.`
+      );
+    } catch (error) {
+      setErrorMsg(
+        error instanceof Error ? error.message : 'No se pudo actualizar el evento.'
+      );
+    } finally {
+      setBusyEventId(null);
+    }
+  };
+
+  const handleDeleteEvent = async (evt: VenueEvent) => {
+    setBusyEventId(evt.id);
+    setFeedback(null);
+    setErrorMsg(null);
+    try {
+      const updated = await deleteVenueEvent(evt.id, catalog.club.id);
+      onCatalogUpdated(updated);
+      setFeedback(`Evento "${evt.name}" eliminado de la cartelera.`);
+    } catch (error) {
+      setErrorMsg(
+        error instanceof Error ? error.message : 'No se pudo eliminar el evento.'
+      );
+    } finally {
+      setBusyEventId(null);
     }
   };
 
@@ -264,14 +363,19 @@ export function ClubAdminView({
     setClubFormMode('create');
     setFeedback(null);
     setErrorMsg(null);
+    const defaultSport: SportType =
+      sportFilter !== 'ALL' ? sportFilter : 'FUTBOL';
+    const sportMeta = getSportMeta(defaultSport);
     setClubForm({
       clubName: '',
       shortName: '',
       stadiumName: '',
       city: '',
-      eventName: 'Jornada Oficial · Partido en Casa',
+      sportType: defaultSport,
+      venueType: sportMeta.defaultVenueType,
+      eventName: '',
       eventDate: 'Sábado · 20:00 hrs',
-      emblem: 'FC',
+      emblem: 'TP',
       logoUrl: '',
       primaryColor: '#0f766e',
       accentColor: '#10b981',
@@ -349,11 +453,14 @@ export function ClubAdminView({
     setFeedback(null);
     setErrorMsg(null);
     try {
+      const previousSport = catalog.club.sportType ?? 'FUTBOL';
       const payload = {
         clubName: clubForm.clubName.trim(),
         shortName: clubForm.shortName.trim(),
         stadiumName: clubForm.stadiumName.trim(),
         city: clubForm.city.trim(),
+        sportType: clubForm.sportType,
+        venueType: clubForm.venueType,
         eventName: clubForm.eventName.trim(),
         eventDate: clubForm.eventDate.trim(),
         emblem: clubForm.emblem.trim().toUpperCase(),
@@ -372,14 +479,18 @@ export function ClubAdminView({
           await createClubProfile(payload);
         setClubFormMode('edit');
         onCatalogUpdated(updated);
+        const sportMeta = getSportMeta(createdClub.sportType);
         setFeedback(
-          `Nuevo club "${createdClub.clubName}" registrado en PostgreSQL y activado con su catálogo base.`
+          `Nuevo recinto "${createdClub.clubName}" (${sportMeta.icon} ${sportMeta.label}) registrado en PostgreSQL y activado con su catálogo base.`
         );
       } else {
         const updated = await updateClubProfile(payload);
         onCatalogUpdated(updated);
+        const sportChanged = previousSport !== clubForm.sportType;
         setFeedback(
-          `Configuración guardada para ${updated.club.clubName}. Ya es visible en la Tienda del Aficionado.`
+          sportChanged
+            ? `Configuración guardada para ${updated.club.clubName}. Si quieres cargar el catálogo base de ${getSportMeta(clubForm.sportType).label}, usa «Restaurar catálogo base» en la pestaña Catálogo.`
+            : `Configuración guardada para ${updated.club.clubName}. Ya es visible en la Tienda del Aficionado.`
         );
       }
     } catch (error) {
@@ -405,14 +516,34 @@ export function ClubAdminView({
       ? ((summary?.revenueBySection.souvenirs ?? 0) / totalRevenue) * 100
       : 0;
 
+  const activeSportMeta = getSportMeta(catalog.club.sportType);
+  const activeVenueMeta = getVenueMeta(catalog.club.venueType);
+  const formSportMeta = getSportMeta(clubForm.sportType);
+  const formVenueMeta = getVenueMeta(clubForm.venueType);
+
+  const availablePresetSports = useMemo(() => {
+    const present = new Set(
+      catalog.presets.map((preset) => preset.sportType ?? 'FUTBOL')
+    );
+    return SPORT_OPTIONS.filter((option) => present.has(option.id));
+  }, [catalog.presets]);
+
+  const visiblePresets = useMemo(() => {
+    if (sportFilter === 'ALL') return catalog.presets;
+    return catalog.presets.filter(
+      (preset) => (preset.sportType ?? 'FUTBOL') === sportFilter
+    );
+  }, [catalog.presets, sportFilter]);
+
   return (
     <div className="admin-shell">
       <div className="admin-header-card">
         <div>
-          <h2>⚙️ Panel del Club y Estadio — {catalog.club.clubName}</h2>
+          <h2>⚙️ Panel Organizador — {catalog.club.clubName}</h2>
           <p className="muted">
-            Administra entradas, alimentos y bebidas, souvenirs oficiales e identidad visual de{' '}
-            <strong>{catalog.club.stadiumName}</strong> con liquidación inmediata CoDi vía Pey.
+            {activeSportMeta.icon} {activeSportMeta.label} · {activeVenueMeta.label} ·{' '}
+            <strong>{catalog.club.stadiumName}</strong> — administra entradas, barra express,
+            souvenirs e identidad visual con liquidación inmediata CoDi vía Pey.
           </p>
         </div>
         <button
@@ -424,13 +555,20 @@ export function ClubAdminView({
         </button>
       </div>
 
-      <div className="tabs" role="tablist" aria-label="Secciones del panel del club">
+      <div className="tabs" role="tablist" aria-label="Secciones del panel organizador">
         <button
           type="button"
           className={`tab ${adminTab === 'overview' ? 'active' : ''}`}
           onClick={() => setAdminTab('overview')}
         >
           📊 Ventas y KPIs
+        </button>
+        <button
+          type="button"
+          className={`tab ${adminTab === 'events' ? 'active' : ''}`}
+          onClick={() => setAdminTab('events')}
+        >
+          📅 Eventos ({catalog.events?.length ?? 1})
         </button>
         <button
           type="button"
@@ -444,7 +582,7 @@ export function ClubAdminView({
           className={`tab ${adminTab === 'branding' ? 'active' : ''}`}
           onClick={() => setAdminTab('branding')}
         >
-          🎨 Configuración del Club
+          🏟️ Deportes y Recintos
         </button>
       </div>
 
@@ -601,7 +739,14 @@ export function ClubAdminView({
                           <td>
                             <code>{order.id.slice(0, 8).toUpperCase()}</code>
                           </td>
-                          <td>{order.customerName}</td>
+                          <td>
+                            <div>{order.customerName}</div>
+                            {order.eventName ? (
+                              <div className="muted" style={{ fontSize: '0.74rem' }}>
+                                📅 {order.eventName}
+                              </div>
+                            ) : null}
+                          </td>
                           <td>
                             <span className="category-pill">
                               {secMeta.icon} {secMeta.shortLabel}
@@ -627,6 +772,163 @@ export function ClubAdminView({
                 </table>
               </div>
             )}
+          </div>
+        </>
+      )}
+
+      {adminTab === 'events' && (
+        <>
+          <form className="panel-card" onSubmit={handleCreateEvent}>
+            <div className="section-header" style={{ marginBottom: '0.35rem' }}>
+              <div>
+                <h3>📅 Programar nueva fecha / evento — {catalog.club.stadiumName}</h3>
+                <p className="muted">
+                  Agrega múltiples jornadas, funciones o carreras en este recinto para que los
+                  aficionados elijan su fecha desde la cartelera.
+                </p>
+              </div>
+            </div>
+
+            <div className="admin-form-grid">
+              <label className="field">
+                <span>Nombre del evento / partido / función</span>
+                <input
+                  type="text"
+                  value={newEventName}
+                  onChange={(e) => setNewEventName(e.target.value)}
+                  placeholder={activeSportMeta.eventPlaceholder}
+                  required
+                />
+              </label>
+
+              <label className="field">
+                <span>Fecha y hora</span>
+                <input
+                  type="text"
+                  value={newEventDate}
+                  onChange={(e) => setNewEventDate(e.target.value)}
+                  placeholder="Ej. Sábado 26 Dic · 20:00 hrs"
+                  required
+                />
+              </label>
+
+              <label className="field">
+                <span>Estado del evento</span>
+                <select
+                  value={newEventStatus}
+                  onChange={(e) => setNewEventStatus(e.target.value as EventStatus)}
+                >
+                  {EVENT_STATUSES.map((st) => (
+                    <option key={st} value={st}>
+                      {getEventStatusMeta(st).label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="field" style={{ justifyContent: 'flex-end' }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={newEventFeatured}
+                    onChange={(e) => setNewEventFeatured(e.target.checked)}
+                    style={{ width: 'auto' }}
+                  />
+                  Fijar como evento principal del recinto
+                </span>
+              </label>
+            </div>
+
+            <div className="checkout-summary-action" style={{ justifyContent: 'flex-end' }}>
+              <button type="submit" className="btn-primary" disabled={savingEvent}>
+                {savingEvent ? 'Guardando evento...' : '➕ Agregar fecha a la cartelera'}
+              </button>
+            </div>
+          </form>
+
+          <div className="panel-card">
+            <div className="section-header" style={{ marginBottom: '0.5rem' }}>
+              <div>
+                <h3>
+                  🗓️ Calendario de {catalog.club.clubName} ({catalog.events?.length ?? 0})
+                </h3>
+                <p className="muted">
+                  Controla qué evento aparece como principal, marca eventos en vivo o retira fechas
+                  pasadas.
+                </p>
+              </div>
+            </div>
+
+            <div className="catalog-admin-list">
+              {(catalog.events ?? []).map((evt) => {
+                const statusMeta = getEventStatusMeta(evt.status);
+                const isBusy = busyEventId === evt.id;
+                const canDelete = (catalog.events?.length ?? 0) > 1;
+                return (
+                  <div key={evt.id} className="catalog-admin-row">
+                    <div>
+                      <div className="item-meta-row" style={{ marginBottom: '0.3rem' }}>
+                        {evt.isFeatured ? (
+                          <span className="badge-accent">★ Principal</span>
+                        ) : null}
+                        <span className={`meta-chip ${statusMeta.badgeClass}`}>
+                          {statusMeta.label}
+                        </span>
+                        <span className="meta-chip">🕒 {evt.eventDate}</span>
+                      </div>
+                      <strong>{evt.name}</strong>
+                    </div>
+
+                    <div className="admin-item-actions">
+                      <select
+                        className="event-status-select"
+                        aria-label={`Estado de ${evt.name}`}
+                        value={evt.status}
+                        disabled={isBusy}
+                        onChange={(e) =>
+                          void handleUpdateEvent(evt, {
+                            status: e.target.value as EventStatus,
+                          })
+                        }
+                      >
+                        {EVENT_STATUSES.map((st) => (
+                          <option key={st} value={st}>
+                            {getEventStatusMeta(st).label}
+                          </option>
+                        ))}
+                      </select>
+
+                      {!evt.isFeatured ? (
+                        <button
+                          type="button"
+                          className="btn-secondary btn-sm"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void handleUpdateEvent(evt, { isFeatured: true })
+                          }
+                        >
+                          ★ Hacer principal
+                        </button>
+                      ) : null}
+
+                      <button
+                        type="button"
+                        className="btn-danger-outline btn-sm"
+                        disabled={isBusy || !canDelete}
+                        title={
+                          canDelete
+                            ? 'Eliminar esta fecha de la cartelera'
+                            : 'Cada recinto debe mantener al menos una fecha activa'
+                        }
+                        onClick={() => void handleDeleteEvent(evt)}
+                      >
+                        {isBusy ? 'Procesando...' : 'Eliminar'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </>
       )}
@@ -890,10 +1192,10 @@ export function ClubAdminView({
           <div className="panel-card">
             <div className="section-header" style={{ marginBottom: '0.25rem' }}>
               <div>
-                <h3>🏟️ Clubes y Estadios Registrados ({catalog.presets.length})</h3>
+                <h3>🏟️ Deportes, Organizaciones y Recintos ({catalog.presets.length})</h3>
                 <p className="muted">
-                  Selecciona un club activo o da de alta uno nuevo con su propio logo, colores y
-                  catálogo independiente en PostgreSQL.
+                  Filtra por disciplina, selecciona un recinto activo o registra una nueva
+                  organización con su propio logo, colores y catálogo base adaptado a su deporte.
                 </p>
               </div>
               <button
@@ -909,46 +1211,86 @@ export function ClubAdminView({
                 }}
               >
                 {clubFormMode === 'create'
-                  ? '← Editar club activo'
-                  : '➕ Registrar nuevo club'}
+                  ? '← Editar recinto activo'
+                  : '➕ Registrar nuevo recinto'}
               </button>
             </div>
-            <div className="preset-grid">
-              {catalog.presets.map((preset) => (
+
+            {availablePresetSports.length > 1 ? (
+              <div
+                className="filter-pills"
+                role="group"
+                aria-label="Filtrar recintos por deporte"
+                style={{ marginBottom: '0.85rem' }}
+              >
                 <button
-                  key={preset.id}
                   type="button"
-                  disabled={savingBranding}
-                  className={`preset-card ${clubFormMode === 'edit' && catalog.club.id === preset.id ? 'active' : ''}`}
-                  onClick={() => {
-                    setClubFormMode('edit');
-                    void handleApplyPreset(preset.id);
-                  }}
+                  className={`filter-pill ${sportFilter === 'ALL' ? 'active' : ''}`}
+                  onClick={() => setSportFilter('ALL')}
                 >
-                  <span
-                    className="preset-swatch"
-                    style={{
-                      background: `linear-gradient(135deg, ${preset.primaryColor}, ${preset.accentColor})`,
+                  Todos ({catalog.presets.length})
+                </button>
+                {availablePresetSports.map((sport) => {
+                  const count = catalog.presets.filter(
+                    (p) => (p.sportType ?? 'FUTBOL') === sport.id
+                  ).length;
+                  return (
+                    <button
+                      key={sport.id}
+                      type="button"
+                      className={`filter-pill ${sportFilter === sport.id ? 'active' : ''}`}
+                      onClick={() => setSportFilter(sport.id)}
+                    >
+                      {sport.icon} {sport.label} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            <div className="preset-grid">
+              {visiblePresets.map((preset) => {
+                const presetSport = getSportMeta(preset.sportType);
+                const presetVenue = getVenueMeta(preset.venueType);
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={savingBranding}
+                    className={`preset-card ${clubFormMode === 'edit' && catalog.club.id === preset.id ? 'active' : ''}`}
+                    onClick={() => {
+                      setClubFormMode('edit');
+                      void handleApplyPreset(preset.id);
                     }}
                   >
-                    {preset.logoUrl ? (
-                      <img
-                        src={preset.logoUrl}
-                        alt={`Logo de ${preset.clubName}`}
-                        className="club-emblem-img"
-                      />
-                    ) : (
-                      preset.emblem
-                    )}
-                  </span>
-                  <div>
-                    <strong>{preset.clubName}</strong>
-                    <div className="muted" style={{ fontSize: '0.8rem' }}>
-                      {preset.stadiumName} · {preset.city}
+                    <span
+                      className="preset-swatch"
+                      style={{
+                        background: `linear-gradient(135deg, ${preset.primaryColor}, ${preset.accentColor})`,
+                      }}
+                    >
+                      {preset.logoUrl ? (
+                        <img
+                          src={preset.logoUrl}
+                          alt={`Logo de ${preset.clubName}`}
+                          className="club-emblem-img"
+                        />
+                      ) : (
+                        preset.emblem
+                      )}
+                    </span>
+                    <div>
+                      <strong>{preset.clubName}</strong>
+                      <div className="muted" style={{ fontSize: '0.78rem', marginTop: '0.15rem' }}>
+                        {presetSport.icon} {presetSport.label} · {presetVenue.label}
+                      </div>
+                      <div className="muted" style={{ fontSize: '0.78rem' }}>
+                        {preset.stadiumName} · {preset.city}
+                      </div>
                     </div>
-                  </div>
-                </button>
-              ))}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -957,17 +1299,17 @@ export function ClubAdminView({
               <div>
                 <h3>
                   {clubFormMode === 'create'
-                    ? '✨ Registrar nuevo club / estadio marca blanca'
+                    ? '✨ Registrar nueva organización / recinto deportivo'
                     : `⚙️ Configuración de ${catalog.club.clubName}`}
                 </h3>
                 <p className="muted">
-                  Cambia logo oficial, colores, datos del estadio, partido activo y contacto; se
-                  guarda en PostgreSQL y se actualiza en toda la plataforma.
+                  Configura deporte, tipo de recinto, logo oficial, colores, evento activo y
+                  contacto; se guarda en PostgreSQL y se actualiza en toda la plataforma.
                 </p>
               </div>
             </div>
 
-            {/* Vista previa en vivo del encabezado del estadio */}
+            {/* Vista previa en vivo del encabezado del recinto */}
             <div
               className="club-live-preview"
               style={{
@@ -978,20 +1320,21 @@ export function ClubAdminView({
               <div className="hero-identity">
                 <ClubLogo
                   logoUrl={clubForm.logoUrl || null}
-                  emblem={clubForm.emblem || 'CG'}
-                  clubName={clubForm.clubName || 'Nuevo Club'}
+                  emblem={clubForm.emblem || 'TP'}
+                  clubName={clubForm.clubName || 'Nuevo Recinto'}
                   size="lg"
                 />
                 <div>
                   <p className="hero-kicker" style={{ color: 'rgba(255,255,255,0.9)' }}>
-                    {clubForm.stadiumName || 'Nombre del Estadio'} ·{' '}
+                    {formSportMeta.icon} {formSportMeta.label} · {formVenueMeta.label} ·{' '}
+                    {clubForm.stadiumName || 'Nombre del Recinto'} ·{' '}
                     {clubForm.city || 'Ciudad'}
                   </p>
                   <h4 className="preview-club-title">
-                    {clubForm.clubName || 'Nombre Oficial del Club'}
+                    {clubForm.clubName || 'Nombre Oficial de la Organización'}
                   </h4>
                   <p className="preview-club-sub">
-                    {clubForm.eventName || 'Evento / Partido'} ·{' '}
+                    {clubForm.eventName || 'Evento / Partido / Función'} ·{' '}
                     {clubForm.eventDate || 'Fecha y hora'}
                   </p>
                   {clubForm.stadiumAddress || clubForm.socialHandle ? (
@@ -1019,12 +1362,12 @@ export function ClubAdminView({
               <div className="logo-uploader-left">
                 <ClubLogo
                   logoUrl={clubForm.logoUrl || null}
-                  emblem={clubForm.emblem || 'CG'}
-                  clubName={clubForm.clubName || 'Club'}
+                  emblem={clubForm.emblem || 'TP'}
+                  clubName={clubForm.clubName || 'Recinto'}
                   size="lg"
                 />
                 <div>
-                  <strong>Logo / Escudo oficial del club</strong>
+                  <strong>Logo / Escudo oficial de la organización o evento</strong>
                   <p className="muted" style={{ fontSize: '0.8rem' }}>
                     Selecciona, arrastra aquí o pega con <code>Ctrl+V</code> una imagen (PNG, JPG,
                     WEBP o SVG · auto-optimizada a 240×240 px), o pega una URL pública HTTPS.
@@ -1099,14 +1442,58 @@ export function ClubAdminView({
 
             <div className="admin-form-grid">
               <label className="field">
-                <span>Nombre del Club</span>
+                <span>Deporte / Disciplina</span>
+                <select
+                  value={clubForm.sportType}
+                  onChange={(e) => {
+                    const nextSport = e.target.value as SportType;
+                    const nextMeta = getSportMeta(nextSport);
+                    setClubForm((prev) => ({
+                      ...prev,
+                      sportType: nextSport,
+                      venueType:
+                        clubFormMode === 'create'
+                          ? nextMeta.defaultVenueType
+                          : prev.venueType,
+                    }));
+                  }}
+                >
+                  {SPORT_OPTIONS.map((sport) => (
+                    <option key={sport.id} value={sport.id}>
+                      {sport.icon} {sport.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="field">
+                <span>Tipo de Recinto</span>
+                <select
+                  value={clubForm.venueType}
+                  onChange={(e) =>
+                    setClubForm((prev) => ({
+                      ...prev,
+                      venueType: e.target.value as VenueType,
+                    }))
+                  }
+                >
+                  {VENUE_OPTIONS.map((venue) => (
+                    <option key={venue.id} value={venue.id}>
+                      {venue.icon} {venue.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="field">
+                <span>Organización / Club / Promotora</span>
                 <input
                   type="text"
                   value={clubForm.clubName}
                   onChange={(e) =>
                     setClubForm((prev) => ({ ...prev, clubName: e.target.value }))
                   }
-                  placeholder="Ej. Club Atlético Metropolitano"
+                  placeholder={formSportMeta.orgPlaceholder}
                   required
                 />
               </label>
@@ -1119,7 +1506,7 @@ export function ClubAdminView({
                   onChange={(e) =>
                     setClubForm((prev) => ({ ...prev, shortName: e.target.value }))
                   }
-                  placeholder="Ej. Metropolitano"
+                  placeholder="Ej. Diamante / Arena Norte"
                   required
                 />
               </label>
@@ -1141,14 +1528,14 @@ export function ClubAdminView({
               </label>
 
               <label className="field">
-                <span>Nombre del Estadio</span>
+                <span>Nombre del Recinto</span>
                 <input
                   type="text"
                   value={clubForm.stadiumName}
                   onChange={(e) =>
                     setClubForm((prev) => ({ ...prev, stadiumName: e.target.value }))
                   }
-                  placeholder="Ej. Estadio Metropolitano"
+                  placeholder={formSportMeta.venuePlaceholder}
                   required
                 />
               </label>
@@ -1167,7 +1554,7 @@ export function ClubAdminView({
               </label>
 
               <label className="field">
-                <span>Dirección del estadio (opcional)</span>
+                <span>Dirección del recinto (opcional)</span>
                 <input
                   type="text"
                   value={clubForm.stadiumAddress}
@@ -1182,13 +1569,14 @@ export function ClubAdminView({
               </label>
 
               <label className="field">
-                <span>Partido / Evento activo</span>
+                <span>Evento / Partido / Función activa</span>
                 <input
                   type="text"
                   value={clubForm.eventName}
                   onChange={(e) =>
                     setClubForm((prev) => ({ ...prev, eventName: e.target.value }))
                   }
+                  placeholder={formSportMeta.eventPlaceholder}
                   required
                 />
               </label>
@@ -1273,7 +1661,7 @@ export function ClubAdminView({
               </label>
 
               <label className="field admin-form-full">
-                <span>Eslogan de la tienda del estadio</span>
+                <span>Eslogan de la tienda del recinto</span>
                 <input
                   type="text"
                   value={clubForm.tagline}
@@ -1306,8 +1694,8 @@ export function ClubAdminView({
                 {savingBranding
                   ? 'Guardando...'
                   : clubFormMode === 'create'
-                    ? 'Registrar y activar club'
-                    : 'Guardar configuración del club'}
+                    ? 'Registrar y activar recinto'
+                    : 'Guardar configuración'}
               </button>
             </div>
           </form>

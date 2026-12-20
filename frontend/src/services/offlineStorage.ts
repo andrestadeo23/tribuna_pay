@@ -53,6 +53,7 @@ export function saveOfflinePassFromOrder(order: OrderDTO): OfflinePassRecord[] {
   const passes = loadOfflinePasses();
   const nextRecord: OfflinePassRecord = {
     orderId: order.id,
+    eventName: order.eventName ?? null,
     orderType: order.orderType,
     customerName: order.customerName,
     items: order.items,

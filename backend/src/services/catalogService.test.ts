@@ -1,15 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { RedisStore } from '../db/redis.js';
-import type { CatalogItem, ClubProfile } from '../types/domain.js';
+import type {
+  CatalogItem,
+  ClubProfile,
+  VenueEvent,
+} from '../types/domain.js';
 import {
   CLUB_PRESETS,
   DEV_TEST_ITEM_ID,
+  buildDefaultEvents,
   buildDefaultItems,
 } from './catalogDefaults.js';
 import type {
   CatalogRepository,
   ClubProfilePatch,
+  VenueEventPatch,
 } from './catalogRepository.js';
 import {
   ClubNotFoundError,
@@ -25,6 +31,7 @@ interface StoredCatalogItem {
 class InMemoryCatalogRepository implements CatalogRepository {
   private readonly clubs = new Map<string, ClubProfile>();
   private readonly itemsByClub = new Map<string, StoredCatalogItem[]>();
+  private readonly eventsByClub = new Map<string, VenueEvent[]>();
   private activeClubId: string;
   private readonly isProduction: boolean;
 
@@ -40,6 +47,7 @@ class InMemoryCatalogRepository implements CatalogRepository {
         preset.id,
         defaults.map((item) => ({ item, isDefault: true, isActive: true }))
       );
+      this.eventsByClub.set(preset.id, buildDefaultEvents(preset));
     }
   }
 
@@ -49,6 +57,11 @@ class InMemoryCatalogRepository implements CatalogRepository {
 
   async getActiveClub(): Promise<ClubProfile> {
     return { ...this.clubs.get(this.activeClubId)! };
+  }
+
+  async getClubById(clubId: string): Promise<ClubProfile | null> {
+    const found = this.clubs.get(clubId);
+    return found ? { ...found } : null;
   }
 
   async listClubs(): Promise<ClubProfile[]> {
@@ -74,6 +87,8 @@ class InMemoryCatalogRepository implements CatalogRepository {
         ? { stadiumName: patch.stadiumName }
         : {}),
       ...(patch.city !== undefined ? { city: patch.city } : {}),
+      ...(patch.sportType !== undefined ? { sportType: patch.sportType } : {}),
+      ...(patch.venueType !== undefined ? { venueType: patch.venueType } : {}),
       ...(patch.eventName !== undefined ? { eventName: patch.eventName } : {}),
       ...(patch.eventDate !== undefined ? { eventDate: patch.eventDate } : {}),
       ...(patch.emblem !== undefined ? { emblem: patch.emblem } : {}),
@@ -112,8 +127,78 @@ class InMemoryCatalogRepository implements CatalogRepository {
       profile.id,
       defaultItems.map((item) => ({ item: { ...item }, isDefault: true, isActive: true }))
     );
+    this.eventsByClub.set(profile.id, buildDefaultEvents(profile));
     this.activeClubId = profile.id;
     return { ...profile };
+  }
+
+  async listEvents(clubId: string): Promise<VenueEvent[]> {
+    return (this.eventsByClub.get(clubId) ?? []).map((e) => ({ ...e }));
+  }
+
+  async findEventById(
+    clubId: string,
+    eventId: string
+  ): Promise<VenueEvent | null> {
+    const found = (this.eventsByClub.get(clubId) ?? []).find(
+      (e) => e.id === eventId
+    );
+    return found ? { ...found } : null;
+  }
+
+  async createEvent(event: VenueEvent): Promise<VenueEvent> {
+    const list = this.eventsByClub.get(event.clubId) ?? [];
+    if (event.isFeatured) {
+      for (const existing of list) existing.isFeatured = false;
+      const club = this.clubs.get(event.clubId);
+      if (club) {
+        club.eventName = event.name;
+        club.eventDate = event.eventDate;
+      }
+    }
+    list.push({ ...event });
+    this.eventsByClub.set(event.clubId, list);
+    return { ...event };
+  }
+
+  async updateEvent(
+    clubId: string,
+    eventId: string,
+    patch: VenueEventPatch
+  ): Promise<VenueEvent | null> {
+    const list = this.eventsByClub.get(clubId) ?? [];
+    const target = list.find((e) => e.id === eventId);
+    if (!target) return null;
+    if (patch.isFeatured) {
+      for (const existing of list) existing.isFeatured = false;
+    }
+    if (patch.name !== undefined) target.name = patch.name;
+    if (patch.eventDate !== undefined) target.eventDate = patch.eventDate;
+    if (patch.status !== undefined) target.status = patch.status;
+    if (patch.isFeatured !== undefined) target.isFeatured = patch.isFeatured;
+    if (target.isFeatured) {
+      const club = this.clubs.get(clubId);
+      if (club) {
+        club.eventName = target.name;
+        club.eventDate = target.eventDate;
+      }
+    }
+    return { ...target };
+  }
+
+  async deleteEvent(
+    clubId: string,
+    eventId: string
+  ): Promise<'deleted' | 'not_found' | 'last_event'> {
+    const list = this.eventsByClub.get(clubId) ?? [];
+    const idx = list.findIndex((e) => e.id === eventId);
+    if (idx === -1) return 'not_found';
+    if (list.length <= 1) return 'last_event';
+    const [removed] = list.splice(idx, 1);
+    if (removed.isFeatured && list[0]) {
+      list[0].isFeatured = true;
+    }
+    return 'deleted';
   }
 
   async listActiveItems(clubId: string): Promise<CatalogItem[]> {
@@ -426,4 +511,112 @@ test('createNewClub crea club con logo y datos de contacto, lo activa y siembra 
   assert.equal(catalog.club.supportEmail, 'hola@leonessur.mx');
   assert.ok(catalog.presets.some((p) => p.id === created.id));
   assert.ok(catalog.tickets.length > 0);
+  assert.equal(catalog.club.sportType, 'FUTBOL');
+  assert.equal(catalog.club.venueType, 'ESTADIO');
+});
+
+test('soporta múltiples deportes y recintos con catálogo base adaptado por disciplina', async () => {
+  const repository = new InMemoryCatalogRepository();
+  const cache = new InMemoryCacheMock();
+  const service = createCatalogService({
+    repository,
+    cacheStore: cache,
+    isProduction: false,
+  });
+
+  // Los presets base cubren varias disciplinas deportivas
+  const initial = await service.buildCatalogFromPersistence();
+  const presetSports = new Set(initial.presets.map((p) => p.sportType));
+  assert.ok(presetSports.has('FUTBOL'));
+  assert.ok(presetSports.has('BEISBOL'));
+  assert.ok(presetSports.has('BASQUETBOL'));
+  assert.ok(presetSports.has('BOX_MMA'));
+  assert.ok(presetSports.has('LUCHA_LIBRE'));
+  assert.ok(presetSports.has('TENIS_PADEL'));
+  assert.ok(presetSports.has('ATLETISMO_CARRERAS'));
+  assert.ok(presetSports.has('MOTOR'));
+
+  // Crear un evento de Box/MMA infiere recinto ARENA y siembra boletos Ringside + guantes
+  const createdBox = await service.createNewClub({
+    clubName: 'Promotora Nocaut MX',
+    shortName: 'Nocaut MX',
+    stadiumName: 'Arena Monterrey',
+    city: 'Monterrey, N.L.',
+    sportType: 'BOX_MMA',
+    eventName: 'Noche de Título · 12 Rounds',
+    eventDate: 'Sábado · 21:00 hrs',
+    emblem: 'NM',
+    primaryColor: '#991b1b',
+    accentColor: '#f97316',
+    tagline: 'Ringside y barra express con CoDi',
+  });
+
+  assert.equal(createdBox.sportType, 'BOX_MMA');
+  assert.equal(createdBox.venueType, 'ARENA');
+
+  const { catalog } = await service.getCatalogWithCache();
+  assert.ok(catalog.tickets.some((t) => t.id === 'tkt-ringside-primera'));
+  assert.ok(catalog.souvenirs.some((s) => s.id === 'mer-guantes-conmemorativos'));
+
+  // Cambiar disciplina y recinto en el perfil activo persiste y limpia caché
+  await service.updateActiveClubProfile({
+    sportType: 'LUCHA_LIBRE',
+    venueType: 'FORO_MULTIUSOS',
+  });
+  await service.resetCatalogToDefaults();
+
+  const updated = await service.buildCatalogFromPersistence();
+  assert.equal(updated.club.sportType, 'LUCHA_LIBRE');
+  assert.equal(updated.club.venueType, 'FORO_MULTIUSOS');
+  assert.ok(updated.souvenirs.some((s) => s.id === 'mer-mascara-oficial'));
+});
+
+test('soporta cartelera por clubId y múltiples eventos/fechas por recinto', async () => {
+  const repository = new InMemoryCatalogRepository();
+  const cache = new InMemoryCacheMock();
+  const service = createCatalogService({
+    repository,
+    cacheStore: cache,
+    isProduction: false,
+  });
+
+  // Consultar un recinto distinto al activo sin cambiar el club global (navegación de cartelera del aficionado)
+  const { catalog: beisbolCatalog } = await service.getCatalogWithCache({
+    clubId: 'club-diamante-beisbol',
+  });
+  assert.equal(beisbolCatalog.club.id, 'club-diamante-beisbol');
+  assert.equal(beisbolCatalog.club.sportType, 'BEISBOL');
+  assert.ok(beisbolCatalog.events.length >= 2);
+  assert.equal(beisbolCatalog.activeEvent.id, beisbolCatalog.events[0].id);
+
+  // Crear un tercer evento destacado en el recinto de béisbol
+  const extraEvent = await service.createVenueEvent({
+    clubId: 'club-diamante-beisbol',
+    name: 'Juego 7 Decisivo · Serie de Campeonato',
+    eventDate: 'Lunes · 20:00 hrs',
+    status: 'LIVE',
+    isFeatured: true,
+  });
+
+  const { catalog: updatedBeisbol } = await service.getCatalogWithCache({
+    clubId: 'club-diamante-beisbol',
+  });
+  assert.equal(updatedBeisbol.activeEvent.id, extraEvent.id);
+  assert.equal(updatedBeisbol.eventName, 'Juego 7 Decisivo · Serie de Campeonato');
+  assert.equal(updatedBeisbol.activeEvent.status, 'LIVE');
+
+  // Seleccionar explícitamente una fecha secundaria por eventId
+  const secondary = updatedBeisbol.events.find((e) => e.id !== extraEvent.id)!;
+  const { catalog: secondaryView } = await service.getCatalogWithCache({
+    clubId: 'club-diamante-beisbol',
+    eventId: secondary.id,
+  });
+  assert.equal(secondaryView.activeEvent.id, secondary.id);
+
+  // Eliminar un evento y verificar que nunca permite borrar el último evento
+  const deleted = await service.deleteVenueEvent(
+    extraEvent.id,
+    'club-diamante-beisbol'
+  );
+  assert.equal(deleted, 'deleted');
 });

@@ -59,6 +59,11 @@ export function OfflinePassesView({
                 </div>
 
                 <h3>{pass.customerName}</h3>
+                {pass.eventName ? (
+                  <p className="muted" style={{ fontSize: '0.8rem', marginBottom: '0.4rem' }}>
+                    📅 {pass.eventName}
+                  </p>
+                ) : null}
                 <ul className="pass-items">
                   {pass.items.map((item) => (
                     <li key={item.catalogItemId}>

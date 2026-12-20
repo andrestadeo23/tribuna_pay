@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS clubs (
     short_name VARCHAR(32) NOT NULL,
     stadium_name VARCHAR(80) NOT NULL,
     city VARCHAR(60) NOT NULL,
+    sport_type VARCHAR(32) NOT NULL DEFAULT 'FUTBOL',
+    venue_type VARCHAR(32) NOT NULL DEFAULT 'ESTADIO',
     event_name VARCHAR(120) NOT NULL,
     event_date VARCHAR(60) NOT NULL,
     emblem VARCHAR(8) NOT NULL,
@@ -28,6 +30,23 @@ CREATE TABLE IF NOT EXISTS clubs (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_clubs_single_active
     ON clubs (is_active)
     WHERE is_active = TRUE;
+
+CREATE TABLE IF NOT EXISTS events (
+    id VARCHAR(80) PRIMARY KEY,
+    club_id VARCHAR(64) NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
+    name VARCHAR(120) NOT NULL,
+    event_date VARCHAR(60) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'UPCOMING'
+        CHECK (status IN ('UPCOMING', 'LIVE', 'FINISHED', 'CANCELLED')),
+    is_featured BOOLEAN NOT NULL DEFAULT FALSE,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_events_single_featured_per_club
+    ON events (club_id)
+    WHERE is_featured = TRUE;
 
 CREATE TABLE IF NOT EXISTS catalog_items (
     club_id VARCHAR(64) NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
@@ -54,6 +73,8 @@ CREATE TABLE IF NOT EXISTS orders (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     idempotency_key VARCHAR(64) UNIQUE NOT NULL,
     club_id VARCHAR(64) REFERENCES clubs(id) ON DELETE SET NULL,
+    event_id VARCHAR(80) REFERENCES events(id) ON DELETE SET NULL,
+    event_name VARCHAR(120),
     order_type VARCHAR(20) NOT NULL CHECK (order_type IN ('TICKET', 'CONCESSION')),
     customer_name VARCHAR(120) NOT NULL,
     items JSONB NOT NULL,
@@ -80,7 +101,9 @@ CREATE TABLE IF NOT EXISTS payment_events (
 
 CREATE INDEX IF NOT EXISTS idx_catalog_items_club_active
     ON catalog_items (club_id, is_active, is_default DESC, sort_order ASC, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_events_club_id ON events (club_id, is_featured DESC, sort_order ASC, created_at ASC);
 CREATE INDEX IF NOT EXISTS idx_orders_club_id ON orders (club_id);
+CREATE INDEX IF NOT EXISTS idx_orders_event_id ON orders (event_id);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (status);
 CREATE INDEX IF NOT EXISTS idx_orders_pey_charge_id ON orders (pey_charge_id);
 CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders (created_at DESC);
