@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useI18n } from '../i18n';
 import {
   ApiClientError,
   createCatalogItem,
@@ -46,6 +47,8 @@ export function ClubAdminView({
   onCatalogUpdated,
   onOpenStorefront,
 }: ClubAdminViewProps) {
+  const { tx, sportLabel, venueLabel, eventStatusLabel, sectionLabel } =
+    useI18n();
   const [adminTab, setAdminTab] = useState<AdminTab>('overview');
   const [summary, setSummary] = useState<OrdersDashboardSummary | null>(null);
   const [loadingOrders, setLoadingOrders] = useState(false);
@@ -517,7 +520,6 @@ export function ClubAdminView({
       : 0;
 
   const activeSportMeta = getSportMeta(catalog.club.sportType);
-  const activeVenueMeta = getVenueMeta(catalog.club.venueType);
   const formSportMeta = getSportMeta(clubForm.sportType);
   const formVenueMeta = getVenueMeta(clubForm.venueType);
 
@@ -539,11 +541,17 @@ export function ClubAdminView({
     <div className="admin-shell">
       <div className="admin-header-card">
         <div>
-          <h2>⚙️ Panel Organizador — {catalog.club.clubName}</h2>
+          <h2>
+            ⚙️ {tx('Panel Organizador', 'Organizer Panel')} — {catalog.club.clubName}
+          </h2>
           <p className="muted">
-            {activeSportMeta.icon} {activeSportMeta.label} · {activeVenueMeta.label} ·{' '}
-            <strong>{catalog.club.stadiumName}</strong> — administra entradas, barra express,
-            souvenirs e identidad visual con liquidación inmediata CoDi vía Pey.
+            {activeSportMeta.icon} {sportLabel(catalog.club.sportType)} ·{' '}
+            {venueLabel(catalog.club.venueType)} ·{' '}
+            <strong>{catalog.club.stadiumName}</strong> —{' '}
+            {tx(
+              'administra entradas, barra express, souvenirs e identidad visual con liquidación inmediata CoDi vía Pey.',
+              'manage tickets, express concessions, merch, and white-label branding with instant CoDi settlement via Pey.'
+            )}
           </p>
         </div>
         <button
@@ -551,38 +559,38 @@ export function ClubAdminView({
           className="btn-secondary"
           onClick={() => onOpenStorefront('tickets')}
         >
-          Ver Tienda del Aficionado →
+          {tx('Ver Tienda del Aficionado →', 'Open Fan Store →')}
         </button>
       </div>
 
-      <div className="tabs" role="tablist" aria-label="Secciones del panel organizador">
+      <div className="tabs" role="tablist" aria-label={tx('Secciones del panel organizador', 'Organizer panel sections')}>
         <button
           type="button"
           className={`tab ${adminTab === 'overview' ? 'active' : ''}`}
           onClick={() => setAdminTab('overview')}
         >
-          📊 Ventas y KPIs
+          📊 {tx('Ventas y KPIs', 'Sales & KPIs')}
         </button>
         <button
           type="button"
           className={`tab ${adminTab === 'events' ? 'active' : ''}`}
           onClick={() => setAdminTab('events')}
         >
-          📅 Eventos ({catalog.events?.length ?? 1})
+          📅 {tx('Eventos', 'Events')} ({catalog.events?.length ?? 1})
         </button>
         <button
           type="button"
           className={`tab ${adminTab === 'catalog' ? 'active' : ''}`}
           onClick={() => setAdminTab('catalog')}
         >
-          📦 Catálogo ({allItems.length})
+          📦 {tx('Catálogo', 'Catalog')} ({allItems.length})
         </button>
         <button
           type="button"
           className={`tab ${adminTab === 'branding' ? 'active' : ''}`}
           onClick={() => setAdminTab('branding')}
         >
-          🏟️ Deportes y Recintos
+          🏟️ {tx('Deportes y Recintos', 'Sports & Venues')}
         </button>
       </div>
 
@@ -733,7 +741,7 @@ export function ClubAdminView({
                   <tbody>
                     {summary.orders.slice(0, 15).map((order) => {
                       const section = inferOrderSection(order);
-                      const secMeta = getSectionLabel(section);
+                      const secMeta = sectionLabel(section);
                       return (
                         <tr key={order.id}>
                           <td>
@@ -781,17 +789,22 @@ export function ClubAdminView({
           <form className="panel-card" onSubmit={handleCreateEvent}>
             <div className="section-header" style={{ marginBottom: '0.35rem' }}>
               <div>
-                <h3>📅 Programar nueva fecha / evento — {catalog.club.stadiumName}</h3>
+                <h3>
+                  📅 {tx('Programar nueva fecha / evento', 'Schedule new date / event')} —{' '}
+                  {catalog.club.stadiumName}
+                </h3>
                 <p className="muted">
-                  Agrega múltiples jornadas, funciones o carreras en este recinto para que los
-                  aficionados elijan su fecha desde la cartelera.
+                  {tx(
+                    'Agrega múltiples jornadas, funciones o carreras en este recinto para que los aficionados elijan su fecha desde la cartelera.',
+                    'Add multiple matchdays, fight cards, or races at this venue so fans can pick their date from the schedule.'
+                  )}
                 </p>
               </div>
             </div>
 
             <div className="admin-form-grid">
               <label className="field">
-                <span>Nombre del evento / partido / función</span>
+                <span>{tx('Nombre del evento / partido / función', 'Event / match / fight card name')}</span>
                 <input
                   type="text"
                   value={newEventName}
@@ -802,25 +815,25 @@ export function ClubAdminView({
               </label>
 
               <label className="field">
-                <span>Fecha y hora</span>
+                <span>{tx('Fecha y hora', 'Date & time')}</span>
                 <input
                   type="text"
                   value={newEventDate}
                   onChange={(e) => setNewEventDate(e.target.value)}
-                  placeholder="Ej. Sábado 26 Dic · 20:00 hrs"
+                  placeholder={tx('Ej. Sábado 26 Dic · 20:00 hrs', 'e.g. Sat Dec 26 · 8:00 PM')}
                   required
                 />
               </label>
 
               <label className="field">
-                <span>Estado del evento</span>
+                <span>{tx('Estado del evento', 'Event status')}</span>
                 <select
                   value={newEventStatus}
                   onChange={(e) => setNewEventStatus(e.target.value as EventStatus)}
                 >
                   {EVENT_STATUSES.map((st) => (
                     <option key={st} value={st}>
-                      {getEventStatusMeta(st).label}
+                      {eventStatusLabel(st)}
                     </option>
                   ))}
                 </select>
@@ -834,14 +847,16 @@ export function ClubAdminView({
                     onChange={(e) => setNewEventFeatured(e.target.checked)}
                     style={{ width: 'auto' }}
                   />
-                  Fijar como evento principal del recinto
+                  {tx('Fijar como evento principal del recinto', 'Set as featured venue event')}
                 </span>
               </label>
             </div>
 
             <div className="checkout-summary-action" style={{ justifyContent: 'flex-end' }}>
               <button type="submit" className="btn-primary" disabled={savingEvent}>
-                {savingEvent ? 'Guardando evento...' : '➕ Agregar fecha a la cartelera'}
+                {savingEvent
+                  ? tx('Guardando evento...', 'Saving event...')
+                  : `➕ ${tx('Agregar fecha a la cartelera', 'Add date to schedule')}`}
               </button>
             </div>
           </form>
@@ -1460,14 +1475,14 @@ export function ClubAdminView({
                 >
                   {SPORT_OPTIONS.map((sport) => (
                     <option key={sport.id} value={sport.id}>
-                      {sport.icon} {sport.label}
+                      {sport.icon} {sportLabel(sport.id)}
                     </option>
                   ))}
                 </select>
               </label>
 
               <label className="field">
-                <span>Tipo de Recinto</span>
+                <span>{tx('Tipo de Recinto', 'Venue Type')}</span>
                 <select
                   value={clubForm.venueType}
                   onChange={(e) =>
@@ -1479,7 +1494,7 @@ export function ClubAdminView({
                 >
                   {VENUE_OPTIONS.map((venue) => (
                     <option key={venue.id} value={venue.id}>
-                      {venue.icon} {venue.label}
+                      {venue.icon} {venueLabel(venue.id)}
                     </option>
                   ))}
                 </select>

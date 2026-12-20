@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useI18n } from '../i18n';
 import { ApiClientError, loginOperator } from '../services/apiClient';
 import type { AuthSession, ClubProfile, OperatorRole } from '../types/api';
 
@@ -22,8 +23,11 @@ export function AuthGate({
   onAuthenticated,
   onBackToStorefront,
 }: AuthGateProps) {
+  const { tx } = useI18n();
   const [operatorName, setOperatorName] = useState(
-    requiredRole === 'ADMIN' ? 'Administración del Recinto' : 'Operador Puerta 4'
+    requiredRole === 'ADMIN'
+      ? tx('Administración del Recinto', 'Venue Admin')
+      : tx('Operador Puerta 4', 'Gate 4 Operator')
   );
   const [passcode, setPasscode] = useState('');
   const [loading, setLoading] = useState(false);
@@ -59,28 +63,38 @@ export function AuthGate({
   };
 
   return (
-    <section className="auth-gate-shell" aria-label="Acceso operativo protegido">
+    <section className="auth-gate-shell" aria-label={tx('Acceso operativo protegido', 'Protected operator access')}>
       <div className="auth-gate-card">
         <div className="auth-gate-badge">
-          {isAdminGate ? '👑 Rol requerido: ADMIN' : '🛡️ Rol requerido: STAFF o ADMIN'}
+          {isAdminGate
+            ? `👑 ${tx('Rol requerido: ADMIN', 'Required role: ADMIN')}`
+            : `🛡️ ${tx('Rol requerido: STAFF o ADMIN', 'Required role: STAFF or ADMIN')}`}
         </div>
 
         <h2>
           {isAdminGate
-            ? `Acceso al Panel Organizador — ${club.shortName}`
-            : `Acceso al Escáner Staff — ${club.stadiumName}`}
+            ? `${tx('Acceso al Panel Organizador', 'Organizer Panel Access')} — ${club.shortName}`
+            : `${tx('Acceso al Escáner Staff', 'Staff Scanner Access')} — ${club.stadiumName}`}
         </h2>
 
         <p className="muted">
           {isAdminGate
-            ? 'Inicia sesión como administrador para editar la marca blanca, gestionar boletos/alimentos/souvenirs y consultar el tablero de ventas.'
-            : 'Inicia sesión como staff de puerta, barra o tienda para validar y canjear pases QR de forma atómica.'}
+            ? tx(
+                'Inicia sesión como administrador para editar la marca blanca, gestionar eventos, boletos/alimentos/souvenirs y consultar el tablero de ventas.',
+                'Sign in as an administrator to manage white-label branding, events, tickets/concessions/merch, and view the sales dashboard.'
+              )
+            : tx(
+                'Inicia sesión como staff de puerta, barra o tienda para validar y canjear pases QR de forma atómica.',
+                'Sign in as gate, bar, or merch staff to atomically validate and redeem QR passes.'
+              )}
         </p>
 
         {currentSession && currentSession.user.role !== requiredRole ? (
           <div className="alert-info">
-            Sesión actual: <strong>{currentSession.user.name}</strong> ({currentSession.user.role}).
-            Esta vista requiere permisos de <strong>{requiredRole}</strong>.
+            {tx('Sesión actual:', 'Current session:')}{' '}
+            <strong>{currentSession.user.name}</strong> ({currentSession.user.role}).{' '}
+            {tx('Esta vista requiere permisos de', 'This view requires')}{' '}
+            <strong>{requiredRole}</strong>.
           </div>
         ) : null}
 
@@ -88,25 +102,29 @@ export function AuthGate({
 
         <form className="auth-gate-form" onSubmit={handleSubmit}>
           <label className="field">
-            <span>Nombre del operador (opcional)</span>
+            <span>{tx('Nombre del operador (opcional)', 'Operator name (optional)')}</span>
             <input
               type="text"
               value={operatorName}
               onChange={(e) => setOperatorName(e.target.value)}
               placeholder={
-                isAdminGate ? 'Ej. Dirección de Taquilla' : 'Ej. Puerta 4 · Turno Noche'
+                isAdminGate
+                  ? tx('Ej. Dirección de Taquilla', 'e.g. Box Office Lead')
+                  : tx('Ej. Puerta 4 · Turno Noche', 'e.g. Gate 4 · Night Shift')
               }
               maxLength={80}
             />
           </label>
 
           <label className="field">
-            <span>Clave operativa ({requiredRole})</span>
+            <span>
+              {tx('Clave operativa', 'Operator passcode')} ({requiredRole})
+            </span>
             <input
               type="password"
               value={passcode}
               onChange={(e) => setPasscode(e.target.value)}
-              placeholder="Ingresa la clave de acceso..."
+              placeholder={tx('Ingresa la clave de acceso...', 'Enter access passcode...')}
               autoComplete="current-password"
               required
             />
@@ -119,31 +137,31 @@ export function AuthGate({
               disabled={loading || !passcode.trim()}
             >
               {loading
-                ? 'Validando acceso...'
+                ? tx('Validando acceso...', 'Validating access...')
                 : isAdminGate
-                  ? 'Entrar como Admin'
-                  : 'Entrar al Escáner'}
+                  ? tx('Entrar como Admin', 'Sign in as Admin')
+                  : tx('Entrar al Escáner', 'Open Scanner')}
             </button>
             <button
               type="button"
               className="btn-secondary"
               onClick={onBackToStorefront}
             >
-              Volver a la Tienda
+              {tx('Volver a la Tienda', 'Back to Store')}
             </button>
           </div>
         </form>
 
         {import.meta.env.DEV ? (
           <div className="auth-dev-hint">
-            <span>Modo desarrollo: clave por defecto</span>{' '}
+            <span>{tx('Modo desarrollo: clave por defecto', 'Dev mode: default passcode')}</span>{' '}
             <code>{DEV_DEMO_PASSCODES[requiredRole]}</code>
             <button
               type="button"
               className="btn-secondary btn-sm"
               onClick={() => setPasscode(DEV_DEMO_PASSCODES[requiredRole])}
             >
-              Autocompletar
+              {tx('Autocompletar', 'Autofill')}
             </button>
           </div>
         ) : null}

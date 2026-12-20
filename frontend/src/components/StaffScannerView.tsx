@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
+import { useI18n } from '../i18n';
 import { ApiClientError, redeemPassToken } from '../services/apiClient';
 import {
-  getSectionLabel,
   inferOrderSection,
   type ClubProfile,
   type OfflinePassRecord,
@@ -21,6 +21,7 @@ export function StaffScannerView({
   savedPasses,
   onRedeemed,
 }: StaffScannerViewProps) {
+  const { tx, sectionLabel } = useI18n();
   const [token, setToken] = useState(initialToken);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState<RedeemResponse | null>(null);
@@ -73,22 +74,29 @@ export function StaffScannerView({
     <div className="scanner-section">
       <div className="section-header">
         <div>
-          <h2>🛡️ Escáner Operativo — {club.stadiumName}</h2>
+          <h2>
+            🛡️ {tx('Escáner Operativo', 'Staff QR Scanner')} — {club.stadiumName}
+          </h2>
           <p className="muted">
-            Control atómico de acceso y entrega para <strong>Puertas</strong>,{' '}
-            <strong>Barra Express</strong> y <strong>Tienda de Souvenirs</strong> (
-            <code>PAID → REDEEMED</code>). Cualquier segundo escaneo es bloqueado al instante con{' '}
-            <code>409 ALREADY_REDEEMED</code>.
+            {tx(
+              'Control atómico de acceso y entrega para Puertas, Barra Express y Tienda de Souvenirs (PAID → REDEEMED). Cualquier segundo escaneo es bloqueado al instante con 409 ALREADY_REDEEMED.',
+              'Atomic access & fulfillment validation for Gates, Express Bar, and Merch Store (PAID → REDEEMED). Any duplicate scan is blocked immediately with 409 ALREADY_REDEEMED.'
+            )}
           </p>
         </div>
       </div>
 
       {savedPasses.length > 0 ? (
         <div className="quick-picks">
-          <span className="muted">Cargar QR desde pases guardados en este dispositivo:</span>
+          <span className="muted">
+            {tx(
+              'Cargar QR desde pases guardados en este dispositivo:',
+              'Load QR from passes saved on this device:'
+            )}
+          </span>
           <div className="quick-pick-list">
             {savedPasses.map((pass) => {
-              const secMeta = getSectionLabel(inferOrderSection(pass));
+              const secMeta = sectionLabel(inferOrderSection(pass));
               return (
                 <button
                   key={pass.orderId}
@@ -110,41 +118,54 @@ export function StaffScannerView({
 
       <form className="scanner-form" onSubmit={handleRedeem}>
         <label className="field">
-          <span>Token QR firmado (TP1....)</span>
+          <span>{tx('Token QR firmado (TP1....)', 'Signed QR Token (TP1....)')}</span>
           <textarea
             rows={4}
             value={token}
             onChange={(e) => setToken(e.target.value)}
-            placeholder="Pega aquí el token QR escaneado en puerta, barra o tienda oficial..."
+            placeholder={tx(
+              'Pega aquí el token QR escaneado en puerta, barra o tienda oficial...',
+              'Paste the QR token scanned at the gate, bar, or merch store...'
+            )}
             required
           />
         </label>
         <button type="submit" className="btn-primary" disabled={loading || !token.trim()}>
-          {loading ? 'Validando atómicamente...' : 'Validar y Canjear QR'}
+          {loading
+            ? tx('Validando atómicamente...', 'Validating atomically...')
+            : tx('Validar y Canjear QR', 'Validate & Redeem QR')}
         </button>
       </form>
 
       {success ? (
         <div className="redeem-result redeem-ok">
-          <h3>✅ ACCESO / ENTREGA AUTORIZADA (PAID → REDEEMED)</h3>
+          <h3>
+            ✅{' '}
+            {tx(
+              'ACCESO / ENTREGA AUTORIZADA (PAID → REDEEMED)',
+              'ACCESS / FULFILLMENT APPROVED (PAID → REDEEMED)'
+            )}
+          </h3>
           <p>
-            <strong>Estadio:</strong> {club.stadiumName} ({club.clubName})
+            <strong>{tx('Recinto', 'Venue')}:</strong> {club.stadiumName} ({club.clubName})
           </p>
           <p>
-            <strong>Titular:</strong> {success.order.customerName}
+            <strong>{tx('Titular', 'Holder')}:</strong> {success.order.customerName}
           </p>
           <p>
-            <strong>Contenido:</strong> {success.verifiedClaims.itemsSummary}
+            <strong>{tx('Contenido', 'Items')}:</strong> {success.verifiedClaims.itemsSummary}
           </p>
           <p>
-            <strong>Canjeado a las:</strong>{' '}
+            <strong>{tx('Canjeado a las', 'Redeemed at')}:</strong>{' '}
             {success.order.redeemedAt
               ? new Date(success.order.redeemedAt).toLocaleTimeString()
-              : 'Ahora'}
+              : tx('Ahora', 'Now')}
           </p>
           <p className="muted">
-            Vuelve a presionar «Validar y Canjear QR» para demostrar el bloqueo instantáneo contra
-            reutilización.
+            {tx(
+              'Vuelve a presionar «Validar y Canjear QR» para demostrar el bloqueo instantáneo contra reutilización.',
+              'Click "Validate & Redeem QR" again to demonstrate instant replay protection.'
+            )}
           </p>
         </div>
       ) : null}
@@ -152,7 +173,7 @@ export function StaffScannerView({
       {errorState ? (
         <div className="redeem-result redeem-blocked">
           <h3>
-            🚫 RECHAZADO ({errorState.status || 'ERR'} — {errorState.code})
+            🚫 {tx('RECHAZADO', 'REJECTED')} ({errorState.status || 'ERR'} — {errorState.code})
           </h3>
           <p>{errorState.message}</p>
         </div>

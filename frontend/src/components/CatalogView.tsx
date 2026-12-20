@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useI18n } from '../i18n';
 import type { CatalogItem, CatalogSection, ClubProfile } from '../types/api';
 
 interface CatalogViewProps {
@@ -23,9 +24,10 @@ export function CatalogView({
   onRotateIdempotencyKey,
   onCheckout,
 }: CatalogViewProps) {
+  const { tx } = useI18n();
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
-  const [customerName, setCustomerName] = useState('Aficionado');
+  const [customerName, setCustomerName] = useState(() => tx('Aficionado', 'Fan'));
   const checkoutFormRef = useRef<HTMLFormElement | null>(null);
 
   // Al cambiar de sección (Entradas / Alimentos / Souvenirs) limpiamos selección y filtro
@@ -106,22 +108,29 @@ export function CatalogView({
   const sectionCopy =
     section === 'TICKET'
       ? {
-          title: `🎟️ Entradas Oficiales — ${club.stadiumName}`,
-          subtitle: `Compra tus boletos de ${club.clubName} con CoDi 0% comisión y guarda tu pase QR offline.`,
-          cta: 'Comprar Entradas con CoDi',
+          title: `🎟️ ${tx('Entradas Oficiales', 'Official Tickets')} — ${club.stadiumName}`,
+          subtitle: tx(
+            `Compra tus boletos de ${club.clubName} con CoDi 0% comisión y guarda tu pase QR offline.`,
+            `Buy your ${club.clubName} tickets with 0% fee via CoDi and save your QR pass offline.`
+          ),
+          cta: tx('Comprar Entradas con CoDi', 'Buy Tickets with CoDi'),
         }
       : section === 'SOUVENIR'
         ? {
-            title: `🧣 Tienda Oficial de Souvenirs — ${club.clubName}`,
-            subtitle:
+            title: `🧣 ${tx('Tienda Oficial de Souvenirs', 'Official Merch Store')} — ${club.clubName}`,
+            subtitle: tx(
               'Indumentaria, accesorios y coleccionables oficiales del evento. Paga con CoDi y recoge sin fila con tu QR.',
-            cta: 'Pagar Souvenirs con CoDi',
+              'Official event apparel, gear, and collectibles. Pay with CoDi and skip the line with your QR pass.'
+            ),
+            cta: tx('Pagar Souvenirs con CoDi', 'Pay Merch with CoDi'),
           }
         : {
-            title: `🍺 Alimentos y Bebidas — Barra Express`,
-            subtitle:
+            title: `🍺 ${tx('Alimentos y Bebidas — Barra Express', 'Food & Drinks — Express Bar')}`,
+            subtitle: tx(
               'Pide desde tu lugar sin perderte la acción; cobro idempotente a prueba de señal débil.',
-            cta: 'Ordenar con CoDi',
+              'Order from your seat without missing the action; idempotent checkout built for weak venue signal.'
+            ),
+            cta: tx('Ordenar con CoDi', 'Order with CoDi'),
           };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -147,13 +156,13 @@ export function CatalogView({
       </div>
 
       {categories.length > 1 ? (
-        <div className="filter-pills" role="group" aria-label="Filtrar por categoría">
+        <div className="filter-pills" role="group" aria-label={tx('Filtrar por categoría', 'Filter by category')}>
           <button
             type="button"
             className={`filter-pill ${selectedCategory === 'ALL' ? 'active' : ''}`}
             onClick={() => setSelectedCategory('ALL')}
           >
-            Todas ({items.length})
+            {tx('Todas', 'All')} ({items.length})
           </button>
           {categories.map((cat) => (
             <button
@@ -170,9 +179,12 @@ export function CatalogView({
 
       {visibleItems.length === 0 ? (
         <div className="empty-state">
-          <p>No hay artículos publicados en esta sección todavía.</p>
+          <p>{tx('No hay artículos publicados en esta sección todavía.', 'No items published in this section yet.')}</p>
           <p className="muted">
-            Puedes agregar productos en cualquier momento desde el Panel del Club.
+            {tx(
+              'Puedes agregar productos en cualquier momento desde el Panel Organizador.',
+              'You can add items anytime from the Organizer Panel.'
+            )}
           </p>
         </div>
       ) : (
@@ -190,7 +202,7 @@ export function CatalogView({
                 <div className="item-card-top">
                   <span className="category-pill">{item.category}</span>
                   {isSoldOut ? (
-                    <span className="badge-soldout">Agotado</span>
+                    <span className="badge-soldout">{tx('Agotado', 'Sold out')}</span>
                   ) : item.badge ? (
                     <span className="badge-accent">{item.badge}</span>
                   ) : null}
@@ -215,7 +227,9 @@ export function CatalogView({
                     <span
                       className={`meta-chip ${isSoldOut ? 'meta-chip-soldout' : ''}`}
                     >
-                      {isSoldOut ? 'Sin existencias' : `Disponibles: ${item.stock}`}
+                      {isSoldOut
+                        ? tx('Sin existencias', 'Out of stock')
+                        : `${tx('Disponibles', 'Available')}: ${item.stock}`}
                     </span>
                   ) : null}
                 </div>
@@ -262,21 +276,26 @@ export function CatalogView({
           }
         >
           <span>
-            🛒 {totalCount} {totalCount === 1 ? 'artículo' : 'artículos'}
+            🛒 {totalCount}{' '}
+            {totalCount === 1
+              ? tx('artículo', 'item')
+              : tx('artículos', 'items')}
           </span>
-          <strong>${total.toFixed(2)} MXN · Pagar ↓</strong>
+          <strong>
+            ${total.toFixed(2)} MXN · {tx('Pagar', 'Checkout')} ↓
+          </strong>
         </button>
       ) : null}
 
       <form ref={checkoutFormRef} className="checkout-bar" onSubmit={handleSubmit}>
         <div className="checkout-row">
           <label className="field">
-            <span>Nombre del titular / aficionado</span>
+            <span>{tx('Nombre del titular / aficionado', 'Pass holder / fan name')}</span>
             <input
               type="text"
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="Ej. Andrea López"
+              placeholder={tx('Ej. Andrea López', 'e.g. Alex Rivera')}
               required
               minLength={2}
             />
@@ -286,8 +305,8 @@ export function CatalogView({
             <div>
               <span className="muted">
                 {totalCount > 0
-                  ? `${totalCount} ${totalCount === 1 ? 'artículo' : 'artículos'} · CoDi 0% comisión`
-                  : 'Selecciona artículos para pagar'}
+                  ? `${totalCount} ${totalCount === 1 ? tx('artículo', 'item') : tx('artículos', 'items')} · ${tx('CoDi 0% comisión', 'CoDi 0% fee')}`
+                  : tx('Selecciona artículos para pagar', 'Select items to checkout')}
               </span>
               <div className="total-amount">${total.toFixed(2)} MXN</div>
             </div>
@@ -296,19 +315,24 @@ export function CatalogView({
               className="btn-primary"
               disabled={selectedItems.length === 0 || submitting}
             >
-              {submitting ? 'Generando cobro CoDi...' : sectionCopy.cta}
+              {submitting
+                ? tx('Generando cobro CoDi...', 'Creating CoDi charge...')
+                : sectionCopy.cta}
             </button>
           </div>
         </div>
 
         <details className="tech-details">
           <summary>
-            🛡️ Protección anti-duplicados (Idempotency-Key activa)
+            🛡️ {tx('Protección anti-duplicados (Idempotency-Key activa)', 'Duplicate-charge protection (Active Idempotency-Key)')}
           </summary>
           <div className="idemp-box">
             <div>
               <span className="idemp-label">
-                Llave UUID v4 enviada en cada reintento de compra
+                {tx(
+                  'Llave UUID v4 enviada en cada reintento de compra',
+                  'UUID v4 key sent on every checkout retry'
+                )}
               </span>
               <code className="idemp-code">{activeIdempotencyKey}</code>
             </div>
@@ -316,9 +340,9 @@ export function CatalogView({
               type="button"
               className="btn-secondary btn-sm"
               onClick={onRotateIdempotencyKey}
-              title="Generar nueva intención de compra"
+              title={tx('Generar nueva intención de compra', 'Generate new purchase intent')}
             >
-              Rotar llave
+              {tx('Rotar llave', 'Rotate key')}
             </button>
           </div>
         </details>

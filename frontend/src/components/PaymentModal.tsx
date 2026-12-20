@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
+import { useI18n } from '../i18n';
 import {
   fetchOrderStatus,
   simulatePeyWebhook,
 } from '../services/apiClient';
 import {
-  getSectionLabel,
   inferOrderSection,
   type ClubProfile,
   type OrderDTO,
@@ -31,13 +31,14 @@ export function PaymentModal({
   onOpenPasses,
   onClose,
 }: PaymentModalProps) {
+  const { tx, sectionLabel } = useI18n();
   const [simulating, setSimulating] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [simFeedback, setSimFeedback] = useState<string | null>(null);
   const [simDetails, setSimDetails] = useState<SimulateWebhookResult | null>(null);
 
   const section = inferOrderSection(order);
-  const sectionMeta = getSectionLabel(section);
+  const sectionMeta = sectionLabel(section);
 
   // Polling suave mientras esté pendiente de pago
   useEffect(() => {
@@ -131,9 +132,11 @@ export function PaymentModal({
 
         {replayedFromRedis ? (
           <div className="alert-info">
-            🛡️ <strong>Idempotencia Redis verificada:</strong> respuesta devuelta desde caché
-            (<code>X-Idempotency-Replayed: true</code>) sin volver a invocar la API de Pey ni
-            duplicar el cobro.
+            🛡️ <strong>{tx('Idempotencia Redis verificada:', 'Redis idempotency verified:')}</strong>{' '}
+            {tx(
+              'respuesta devuelta desde caché (X-Idempotency-Replayed: true) sin volver a invocar la API de Pey ni duplicar el cobro.',
+              'response replayed from cache (X-Idempotency-Replayed: true) without calling Pey again or duplicating the charge.'
+            )}
           </div>
         ) : null}
 
@@ -142,7 +145,10 @@ export function PaymentModal({
             <QrCodeImage
               value={order.codiPayload}
               size={215}
-              label={`Escanea con tu app bancaria CoDi para pagar a ${club.clubName}`}
+              label={tx(
+                `Escanea con tu app bancaria CoDi para pagar a ${club.clubName}`,
+                `Scan with your CoDi banking app to pay ${club.clubName}`
+              )}
             />
           </div>
         ) : null}
@@ -150,23 +156,30 @@ export function PaymentModal({
         {order.status === 'PAID' && order.redemptionToken ? (
           <div className="paid-banner">
             <div className="alert-success">
-              ✅ <strong>¡Pago CoDi confirmado!</strong> Tu pase QR firmado ya está guardado en
-              caché local para mostrarse en {club.stadiumName} incluso sin internet.
+              ✅ <strong>{tx('¡Pago CoDi confirmado!', 'CoDi payment confirmed!')}</strong>{' '}
+              {tx(
+                `Tu pase QR firmado ya está guardado en caché local para mostrarse en ${club.stadiumName} incluso sin internet.`,
+                `Your signed QR pass is saved in local cache for ${club.stadiumName}, ready even offline.`
+              )}
             </div>
             <QrCodeImage
               value={order.redemptionToken}
               size={200}
-              label="Pase Digital Firmado (Offline-Ready)"
+              label={tx('Pase Digital Firmado (Offline-Ready)', 'Signed Digital Pass (Offline-Ready)')}
             />
             <button type="button" className="btn-primary" onClick={onOpenPasses}>
-              Ver en Mis Pases Offline
+              {tx('Ver en Mis Pases Offline', 'View in My Offline Passes')}
             </button>
           </div>
         ) : null}
 
         <details className="demo-drawer">
           <summary>
-            🧪 Modo Demo y Diagnóstico Técnico (Idempotencia + Simulador Webhook Pey)
+            🧪{' '}
+            {tx(
+              'Modo Demo y Diagnóstico Técnico (Idempotencia + Simulador Webhook Pey)',
+              'Demo Mode & Technical Diagnostics (Idempotency + Pey Webhook Simulator)'
+            )}
           </summary>
           <div className="demo-drawer-body">
             <div className="order-meta-grid">

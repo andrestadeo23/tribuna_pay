@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
+import { useI18n } from '../i18n';
 import {
   SPORT_OPTIONS,
   getSportMeta,
-  getVenueMeta,
   type ClubProfile,
   type SportType,
 } from '../types/api';
@@ -22,6 +22,7 @@ export function EventDirectoryBar({
   isOnline,
   onSelectVenue,
 }: EventDirectoryBarProps) {
+  const { tx, sportLabel, venueLabel } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const [sportFilter, setSportFilter] = useState<'ALL' | SportType>('ALL');
 
@@ -38,12 +39,17 @@ export function EventDirectoryBar({
   if (presets.length <= 1) return null;
 
   return (
-    <section className="cartelera-bar" aria-label="Cartelera multideporte de eventos">
+    <section className="cartelera-bar" aria-label={tx('Cartelera multideporte de eventos', 'Multi-sport events schedule')}>
       <div className="cartelera-top">
         <div className="cartelera-heading">
-          <span className="cartelera-title">🗓️ Cartelera Multideporte</span>
+          <span className="cartelera-title">
+            🗓️ {tx('Cartelera Multideporte', 'Multi-Sport Schedule')}
+          </span>
           <span className="muted" style={{ fontSize: '0.8rem' }}>
-            {presets.length} recintos en {availableSports.length} disciplinas
+            {tx(
+              `${presets.length} recintos en ${availableSports.length} disciplinas`,
+              `${presets.length} venues across ${availableSports.length} sports`
+            )}
           </span>
         </div>
         <button
@@ -51,14 +57,16 @@ export function EventDirectoryBar({
           className="btn-secondary btn-sm"
           onClick={() => setExpanded((prev) => !prev)}
         >
-          {expanded ? 'Ocultar cartelera ▲' : 'Explorar eventos ▼'}
+          {expanded
+            ? tx('Ocultar cartelera ▲', 'Hide schedule ▲')
+            : tx('Explorar eventos ▼', 'Explore events ▼')}
         </button>
       </div>
 
       <div
         className="filter-pills cartelera-sport-pills"
         role="group"
-        aria-label="Filtrar cartelera por deporte"
+        aria-label={tx('Filtrar cartelera por deporte', 'Filter schedule by sport')}
       >
         <button
           type="button"
@@ -68,7 +76,7 @@ export function EventDirectoryBar({
             setExpanded(true);
           }}
         >
-          🏟️ Todos ({presets.length})
+          🏟️ {tx('Todos', 'All')} ({presets.length})
         </button>
         {availableSports.map((sport) => {
           const isSelected = sportFilter === sport.id && expanded;
@@ -82,7 +90,7 @@ export function EventDirectoryBar({
                 setExpanded(true);
               }}
             >
-              {sport.icon} {sport.label}
+              {sport.icon} {sportLabel(sport.id)}
             </button>
           );
         })}
@@ -92,7 +100,6 @@ export function EventDirectoryBar({
         <div className="preset-grid cartelera-grid">
           {filteredVenues.map((venue) => {
             const sportMeta = getSportMeta(venue.sportType);
-            const venueMeta = getVenueMeta(venue.venueType);
             const isActive = venue.id === activeClubId;
             return (
               <button
@@ -114,7 +121,7 @@ export function EventDirectoryBar({
                   {venue.logoUrl ? (
                     <img
                       src={venue.logoUrl}
-                      alt={`Logo de ${venue.clubName}`}
+                      alt={`${tx('Logo de', 'Logo of')} ${venue.clubName}`}
                       className="club-emblem-img"
                     />
                   ) : (
@@ -123,7 +130,7 @@ export function EventDirectoryBar({
                 </span>
                 <div className="cartelera-card-body">
                   <div className="cartelera-card-sport">
-                    {sportMeta.icon} {sportMeta.label} · {venueMeta.label}
+                    {sportMeta.icon} {sportLabel(venue.sportType)} · {venueLabel(venue.venueType)}
                   </div>
                   <strong>{venue.clubName}</strong>
                   <div className="muted" style={{ fontSize: '0.78rem' }}>

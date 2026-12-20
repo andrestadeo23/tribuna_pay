@@ -7,6 +7,7 @@ import { EventDirectoryBar } from './components/EventDirectoryBar';
 import { OfflinePassesView } from './components/OfflinePassesView';
 import { PaymentModal } from './components/PaymentModal';
 import { StaffScannerView } from './components/StaffScannerView';
+import { useI18n } from './i18n';
 import {
   ApiClientError,
   createOrderWithIdempotency,
@@ -24,7 +25,6 @@ import {
 import {
   getEventStatusMeta,
   getSportMeta,
-  getVenueMeta,
   type AuthSession,
   type CatalogResponse,
   type ClubProfile,
@@ -105,6 +105,8 @@ const FALLBACK_CLUB: ClubProfile = {
 };
 
 export function App() {
+  const { locale, toggleLocale, tx, sportLabel, venueLabel, eventStatusLabel } =
+    useI18n();
   const [appMode, setAppMode] = useState<AppMode>('storefront');
   const [storeTab, setStoreTab] = useState<StorefrontTab>('tickets');
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
@@ -354,7 +356,9 @@ export function App() {
             <div>
               <div className="platform-title-row">
                 <span className="platform-name">TribunaPay</span>
-                <span className="platform-chip">Eventos Deportivos</span>
+                <span className="platform-chip">
+                  {tx('Eventos Deportivos', 'Sports Events')}
+                </span>
               </div>
               {isAdminAuthenticated && catalog && catalog.presets.length > 0 ? (
                 <select
@@ -386,27 +390,27 @@ export function App() {
             </div>
           </div>
 
-          <nav className="mode-switcher" aria-label="Modo de la plataforma">
+          <nav className="mode-switcher" aria-label={tx('Modo de la plataforma', 'Platform mode')}>
             <button
               type="button"
               className={`mode-btn ${appMode === 'storefront' ? 'active' : ''}`}
               onClick={() => setAppMode('storefront')}
             >
-              🏟️ Tienda Aficionado
+              🏟️ {tx('Tienda Aficionado', 'Fan Store')}
             </button>
             <button
               type="button"
               className={`mode-btn ${appMode === 'admin' ? 'active' : ''}`}
               onClick={() => setAppMode('admin')}
             >
-              ⚙️ Panel Organizador
+              ⚙️ {tx('Panel Organizador', 'Organizer Panel')}
             </button>
             <button
               type="button"
               className={`mode-btn ${appMode === 'staff' ? 'active' : ''}`}
               onClick={() => setAppMode('staff')}
             >
-              🛡️ Escáner Staff
+              🛡️ {tx('Escáner Staff', 'Staff Scanner')}
             </button>
           </nav>
 
@@ -414,22 +418,39 @@ export function App() {
             <button
               type="button"
               className="theme-toggle-btn"
+              onClick={toggleLocale}
+              aria-label={tx('Switch language to English', 'Cambiar idioma a Español')}
+              title={tx('Cambiar a Inglés (EN)', 'Switch to Spanish (ES)')}
+            >
+              🌐 {locale === 'es' ? 'EN' : 'ES'}
+            </button>
+            <button
+              type="button"
+              className="theme-toggle-btn"
               onClick={toggleTheme}
               aria-label={
                 theme === 'dark'
-                  ? 'Cambiar a modo Día'
-                  : 'Cambiar a modo Noche'
+                  ? tx('Cambiar a modo Día', 'Switch to Day mode')
+                  : tx('Cambiar a modo Noche', 'Switch to Night mode')
               }
               title={
                 theme === 'dark'
-                  ? 'Cambiar a modo Día (ideal para partidos bajo el sol)'
-                  : 'Cambiar a modo Noche (ideal para partidos nocturnos)'
+                  ? tx(
+                      'Cambiar a modo Día (ideal para eventos bajo el sol)',
+                      'Switch to Day mode (ideal for daytime outdoor events)'
+                    )
+                  : tx(
+                      'Cambiar a modo Noche (ideal para eventos nocturnos)',
+                      'Switch to Night mode (ideal for night events)'
+                    )
               }
             >
-              {theme === 'dark' ? '☀️ Día' : '🌙 Noche'}
+              {theme === 'dark'
+                ? `☀️ ${tx('Día', 'Day')}`
+                : `🌙 ${tx('Noche', 'Night')}`}
             </button>
             {authSession ? (
-              <div className="session-pill" title={`Operador: ${authSession.user.name}`}>
+              <div className="session-pill" title={`${tx('Operador', 'Operator')}: ${authSession.user.name}`}>
                 <span>
                   {authSession.user.role === 'ADMIN' ? '👑 Admin' : '🛡️ Staff'}
                 </span>
@@ -438,11 +459,11 @@ export function App() {
                   className="session-logout-btn"
                   onClick={handleLogout}
                 >
-                  Salir
+                  {tx('Salir', 'Sign out')}
                 </button>
               </div>
             ) : null}
-            <span className="cache-pill" title="Origen del catálogo Cache-First">
+            <span className="cache-pill" title={tx('Origen del catálogo Cache-First', 'Cache-First catalog source')}>
               ⚡ {catalogSource}
             </span>
             <span className={`connectivity-pill ${isOnline ? 'online' : 'offline'}`}>
@@ -482,8 +503,8 @@ export function App() {
                     <div>
                       <p className="hero-kicker">
                         {getSportMeta(activeClub.sportType).icon}{' '}
-                        {getSportMeta(activeClub.sportType).label} ·{' '}
-                        {getVenueMeta(activeClub.venueType).label} · {activeClub.stadiumName} ·{' '}
+                        {sportLabel(activeClub.sportType)} ·{' '}
+                        {venueLabel(activeClub.venueType)} · {activeClub.stadiumName} ·{' '}
                         {activeClub.city}
                       </p>
                       <h1>{activeClub.clubName}</h1>
@@ -511,14 +532,22 @@ export function App() {
                 </div>
 
                 <div className="hero-pills">
-                  <span className="hero-pill">⚡ 0% comisión con CoDi vía Pey</span>
-                  <span className="hero-pill">🎟️ Entradas · 🍺 Barra · 🧣 Souvenirs</span>
-                  <span className="hero-pill">✈️ Pases QR listos sin internet</span>
+                  <span className="hero-pill">
+                    ⚡ {tx('0% comisión con CoDi vía Pey', '0% fee with CoDi via Pey')}
+                  </span>
+                  <span className="hero-pill">
+                    🎟️ {tx('Entradas · 🍺 Barra · 🧣 Souvenirs', 'Tickets · 🍺 Concessions · 🧣 Merch')}
+                  </span>
+                  <span className="hero-pill">
+                    ✈️ {tx('Pases QR listos sin internet', 'Offline-ready QR passes')}
+                  </span>
                 </div>
 
                 {catalog?.events && catalog.events.length > 1 ? (
-                  <div className="hero-events-strip" aria-label="Fechas y eventos de este recinto">
-                    <span className="hero-events-label">📅 Fechas en este recinto:</span>
+                  <div className="hero-events-strip" aria-label={tx('Fechas y eventos de este recinto', 'Dates and events at this venue')}>
+                    <span className="hero-events-label">
+                      📅 {tx('Fechas en este recinto:', 'Dates at this venue:')}
+                    </span>
                     <div className="hero-events-list">
                       {catalog.events.map((evt) => {
                         const isSelected =
@@ -536,7 +565,7 @@ export function App() {
                             <span className="hero-event-chip-meta">
                               {evt.eventDate} ·{' '}
                               <span className={statusMeta.badgeClass}>
-                                {statusMeta.label}
+                                {eventStatusLabel(evt.status)}
                               </span>
                             </span>
                           </button>
@@ -549,14 +578,14 @@ export function App() {
 
               <nav
                 className="tabs storefront-tabs"
-                aria-label="Canales de venta del estadio"
+                aria-label={tx('Canales de venta del recinto', 'Venue sales channels')}
               >
                 <button
                   type="button"
                   className={`tab ${storeTab === 'tickets' ? 'active' : ''}`}
                   onClick={() => setStoreTab('tickets')}
                 >
-                  🎟️ Entradas
+                  🎟️ {tx('Entradas', 'Tickets')}
                   {catalog ? (
                     <span className="tab-count">{catalog.tickets.length}</span>
                   ) : null}
@@ -566,7 +595,7 @@ export function App() {
                   className={`tab ${storeTab === 'concessions' ? 'active' : ''}`}
                   onClick={() => setStoreTab('concessions')}
                 >
-                  🍺 Alimentos y Bebidas
+                  🍺 {tx('Alimentos y Bebidas', 'Food & Drinks')}
                   {catalog ? (
                     <span className="tab-count">{catalog.concessions.length}</span>
                   ) : null}
@@ -576,7 +605,7 @@ export function App() {
                   className={`tab ${storeTab === 'souvenirs' ? 'active' : ''}`}
                   onClick={() => setStoreTab('souvenirs')}
                 >
-                  🧣 Souvenirs
+                  🧣 {tx('Souvenirs', 'Merch')}
                   {catalog ? (
                     <span className="tab-count">{catalog.souvenirs.length}</span>
                   ) : null}
@@ -586,7 +615,7 @@ export function App() {
                   className={`tab ${storeTab === 'passes' ? 'active' : ''}`}
                   onClick={() => setStoreTab('passes')}
                 >
-                  📱 Mis Pases
+                  📱 {tx('Mis Pases', 'My Passes')}
                   <span className="tab-count">{passes.length}</span>
                 </button>
               </nav>
@@ -603,7 +632,7 @@ export function App() {
                         className="btn-primary"
                         onClick={() => void loadCatalog(true)}
                       >
-                        Reintentar carga de catálogo
+                        {tx('Reintentar carga de catálogo', 'Retry loading catalog')}
                       </button>
                     </div>
                   ) : catalog ? (
@@ -636,7 +665,9 @@ export function App() {
                       }
                     />
                   ) : (
-                    <div className="empty-state">Cargando tienda del club...</div>
+                    <div className="empty-state">
+                      {tx('Cargando tienda del recinto...', 'Loading venue store...')}
+                    </div>
                   )}
                 </>
               )}
@@ -679,14 +710,14 @@ export function App() {
                 />
               ) : (
                 <div className="empty-state">
-                  <p>Cargando panel de administración del club...</p>
+                  <p>{tx('Cargando panel de administración...', 'Loading organizer panel...')}</p>
                   {catalogError ? (
                     <button
                       type="button"
                       className="btn-primary"
                       onClick={() => void loadCatalog(true)}
                     >
-                      Reintentar conexión
+                      {tx('Reintentar conexión', 'Retry connection')}
                     </button>
                   ) : null}
                 </div>
@@ -729,7 +760,7 @@ export function App() {
               onClick={() => setStoreTab('tickets')}
             >
               <span className="mobile-nav-icon" aria-hidden="true">🎟️</span>
-              <span>Entradas</span>
+              <span>{tx('Entradas', 'Tickets')}</span>
             </button>
             <button
               type="button"
@@ -737,7 +768,7 @@ export function App() {
               onClick={() => setStoreTab('concessions')}
             >
               <span className="mobile-nav-icon" aria-hidden="true">🍺</span>
-              <span>Barra</span>
+              <span>{tx('Barra', 'Drinks')}</span>
             </button>
             <button
               type="button"
@@ -745,7 +776,7 @@ export function App() {
               onClick={() => setStoreTab('souvenirs')}
             >
               <span className="mobile-nav-icon" aria-hidden="true">🧣</span>
-              <span>Tienda</span>
+              <span>{tx('Tienda', 'Merch')}</span>
             </button>
             <button
               type="button"
@@ -753,7 +784,7 @@ export function App() {
               onClick={() => setStoreTab('passes')}
             >
               <span className="mobile-nav-icon" aria-hidden="true">📱</span>
-              <span>Pases</span>
+              <span>{tx('Pases', 'Passes')}</span>
               {passes.length > 0 ? (
                 <span className="mobile-nav-badge">{passes.length}</span>
               ) : null}
